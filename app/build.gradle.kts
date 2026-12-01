@@ -76,7 +76,7 @@ android {
             put("version", verName)
             put("version_code", verCode.toString())
             put("icon_url", extIconUrl ?: "")
-            put("app_name", "Echo : $extName Extension")
+            put("app_name", extName)
             put("name", extName)
             put("description", extDescription ?: "")
             put("author", extAuthor)

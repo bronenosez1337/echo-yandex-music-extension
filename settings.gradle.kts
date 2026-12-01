@@ -15,8 +15,7 @@ dependencyResolutionManagement {
     }
 }
 
-val extName: String by settings
-rootProject.name = extName
+rootProject.name = "echo-yandex-music-extension"
 include(":app")
 include(":ext")
 include(":ext-android")

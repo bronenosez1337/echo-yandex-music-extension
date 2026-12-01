@@ -294,7 +294,6 @@ class YandexMusicExtension : ExtensionClient, LoginClient.CustomInput, QuickSear
                 ?: error("Yandex Music returned no playlist")
         }
     }
-///endregion
 
     private suspend fun logPlaylistShape(source: String, data: JsonObject) {
         val rows = data["tracks"] as? JsonArray
@@ -305,6 +304,7 @@ class YandexMusicExtension : ExtensionClient, LoginClient.CustomInput, QuickSear
                 "parsedTracks=${data.homeTracks().size}",
         )
     }
+///endregion
 
 ///region HomeFeedClient
     override suspend fun loadHomeFeed(): Feed<Shelf> = Feed(
