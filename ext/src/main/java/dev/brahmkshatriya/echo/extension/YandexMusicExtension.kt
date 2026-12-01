@@ -3,6 +3,7 @@ package dev.brahmkshatriya.echo.extension
 import dev.brahmkshatriya.echo.common.clients.ExtensionClient
 import dev.brahmkshatriya.echo.common.clients.HomeFeedClient
 import dev.brahmkshatriya.echo.common.clients.LoginClient
+import dev.brahmkshatriya.echo.common.clients.PlaylistClient
 import dev.brahmkshatriya.echo.common.clients.QuickSearchClient
 import dev.brahmkshatriya.echo.common.clients.TrackClient
 import dev.brahmkshatriya.echo.common.helpers.ContinuationCallback.Companion.await
@@ -33,7 +34,66 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 
 class YandexMusicExtension : ExtensionClient, LoginClient.CustomInput, QuickSearchClient,
-    TrackClient, HomeFeedClient {
+    TrackClient, HomeFeedClient, PlaylistClient {
+
+///region PlaylistClient
+    override suspend fun loadPlaylist(playlist: Playlist): Playlist {
+        val data = playlistData(playlist)
+        val loaded = data.toSearchPlaylist()
+        return (loaded ?: playlist).copy(
+            id = playlist.id,
+            cover = loaded?.cover ?: playlist.cover,
+            description = data.text("description") ?: playlist.description,
+            duration = data.text("durationMs")?.toLongOrNull() ?: playlist.duration,
+            extras = playlist.extras,
+        )
+    }
+
+    override suspend fun loadTracks(playlist: Playlist): Feed<Track> =
+        PagedData.Single { playlistData(playlist).homeTracks() }.toFeed(queueButtons)
+
+    override suspend fun loadFeed(playlist: Playlist): Feed<Shelf>? = null
+
+    private suspend fun playlistData(playlist: Playlist): JsonObject {
+        val (uid, kind) = playlist.id.split(':', limit = 2).also {
+            require(it.size == 2 && it.all { part -> part.isNotBlank() }) { "Invalid Yandex Music playlist ID" }
+        }
+        val user = currentUser ?: error("Sign in to Yandex Music to open playlists")
+        val token = user.extras[TOKEN]?.takeIf { it.isNotBlank() }
+            ?: error("Sign in to Yandex Music to open playlists")
+        if (playlist.extras["generated"] == "true") {
+            val generated = (homeResult("feed")["generatedPlaylists"] as? JsonArray).orEmpty()
+            generated.firstNotNullOfOrNull { row ->
+                (row as? JsonObject)?.obj("data")?.takeIf {
+                    it.toSearchPlaylist(user.id)?.id == playlist.id
+                }
+            }?.let { data ->
+                logPlaylistShape("feed", data)
+                if (data.homeTracks().isNotEmpty()) return data
+            }
+        }
+        val url = "https://api.music.yandex.net/".toHttpUrl().newBuilder()
+            .addPathSegment("users").addPathSegment(uid)
+            .addPathSegment("playlists").addPathSegment(kind).build()
+        val request = Request.Builder().url(url).header("Authorization", "OAuth $token").build()
+        return http.newCall(request).await().use { response ->
+            check(response.isSuccessful) { "Yandex Music playlist failed (HTTP ${response.code})" }
+            (Json.parseToJsonElement(response.body.string()) as? JsonObject)?.obj("result")
+                ?.also { logPlaylistShape("playlist detail", it) }
+                ?: error("Yandex Music returned no playlist")
+        }
+    }
+///endregion
+
+    private fun logPlaylistShape(source: String, data: JsonObject) {
+        val rows = data["tracks"] as? JsonArray
+        java.util.logging.Logger.getLogger("YandexMusicPlaylist").info(
+            "Playlist API ($source): trackCount=${data.text("trackCount")?.toLongOrNull()}, " +
+                "rows=${rows?.size ?: "missing"}, nestedTracks=" +
+                "${rows?.count { (it as? JsonObject)?.obj("track") != null } ?: 0}, " +
+                "parsedTracks=${data.homeTracks().size}",
+        )
+    }
 
 ///region HomeFeedClient
     override suspend fun loadHomeFeed(): Feed<Shelf> = Feed(
@@ -50,10 +110,11 @@ class YandexMusicExtension : ExtensionClient, LoginClient.CustomInput, QuickSear
                 (result["generatedPlaylists"] as? JsonArray).orEmpty().mapNotNull { row ->
                     val playlist = (row as? JsonObject)?.obj("data") ?: return@mapNotNull null
                     val tracks = playlist.homeTracks()
-                    val media = playlist.toSearchPlaylist()
-                    if (tracks.isEmpty()) media?.let { Shelf.Item(it) }
+                    val media = playlist.toSearchPlaylist(currentUser?.id)
+                    if (media != null) return@mapNotNull Shelf.Item(media.copy(extras = mapOf("generated" to "true")))
+                    if (tracks.isEmpty()) null
                     else Shelf.Lists.Items(
-                        id = media?.id ?: playlist.text("title") ?: tracks.first().id,
+                        id = playlist.text("title") ?: tracks.first().id,
                         title = playlist.text("title") ?: "Подборка",
                         list = tracks,
                     )
@@ -201,8 +262,8 @@ class YandexMusicExtension : ExtensionClient, LoginClient.CustomInput, QuickSear
             isSaveable = false, isShareable = false)
     }
 
-    private fun JsonObject.toSearchPlaylist(): Playlist? {
-        val uid = text("uid") ?: obj("owner")?.text("uid") ?: return null
+    private fun JsonObject.toSearchPlaylist(fallbackUid: String? = null): Playlist? {
+        val uid = text("uid") ?: obj("owner")?.text("uid") ?: fallbackUid ?: return null
         val kind = text("kind") ?: return null
         val title = text("title") ?: return null
         return Playlist("$uid:$kind", title, isEditable = false, cover = image(obj("cover")?.text("uri") ?: text("ogImage")),
@@ -284,7 +345,6 @@ class YandexMusicExtension : ExtensionClient, LoginClient.CustomInput, QuickSear
     override suspend fun getCurrentUser(): User? = currentUser?.copy(extras = emptyMap())
     override suspend fun getSettingItems(): List<Setting> = emptyList()
     override fun setSettings(settings: Settings) = Unit
-
 
 
     private companion object { const val TOKEN = "token" }
