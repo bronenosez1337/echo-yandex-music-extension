@@ -3,17 +3,11 @@ plugins {
     alias(libs.plugins.kotlin.android)
 }
 
-val withPython = providers.gradleProperty("withPython").orNull == "true"
-
 dependencies {
-    implementation(project(if (withPython) ":ext-android" else ":ext"))
+    implementation(project(":ext"))
     compileOnly(libs.echo.common)
     compileOnly(libs.kotlin.stdlib)
 
-    androidTestImplementation(libs.androidx.test.runner)
-    androidTestImplementation(libs.junit)
-    androidTestImplementation(libs.kotlin.stdlib)
-    androidTestImplementation(libs.coroutines.core)
 }
 
 java {
@@ -68,12 +62,8 @@ android {
     namespace = "dev.brahmkshatriya.echo.extension"
     compileSdk = 36
 
-    if (withPython) sourceSets.named("androidTest") {
-        java.srcDir("../ext/src/test/java")
-    }
     defaultConfig {
         applicationId = "dev.brahmkshatriya.echo.extension.$extId"
-        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         minSdk = 24
         targetSdk = 36
         ndk {

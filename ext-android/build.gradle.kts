@@ -1,7 +1,6 @@
 plugins {
     alias(libs.plugins.android.library)
     alias(libs.plugins.kotlin.android)
-    id("com.chaquo.python")
 }
 
 android {
@@ -29,14 +28,4 @@ dependencies {
     api(project(":ext"))
     compileOnly(libs.coroutines.core)
     compileOnly(libs.kotlin.stdlib)
-}
-
-chaquopy {
-    defaultConfig {
-        version = "3.10"
-        providers.gradleProperty("chaquopyBuildPython").orNull?.let { buildPython(it) }
-        pip {
-            install("yandex-music==3.2.2")
-        }
-    }
 }

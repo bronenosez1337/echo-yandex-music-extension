@@ -19,4 +19,4 @@ val extName: String by settings
 rootProject.name = extName
 include(":app")
 include(":ext")
-if (providers.gradleProperty("withPython").orNull == "true") include(":ext-android")
+include(":ext-android")

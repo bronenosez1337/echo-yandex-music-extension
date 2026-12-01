@@ -16,3 +16,7 @@ An unofficial extension for [Echo](https://github.com/brahmkshatriya/echo) with 
 - The extension does not gate search, charts, mixes, artist pages, albums, playlists, or the other library tabs on Plus. Yandex Music determines content and playback availability. FLAC appears in the quality selector only when the service returns a compatible stream for that track.
 
 A failed like-status check does not prevent the track from loading.
+
+## Acknowledgments
+
+Thanks to [yandex-music-api contributors](https://github.com/MarshalX/yandex-music-api) for documenting the Yandex Music API and providing usage examples.

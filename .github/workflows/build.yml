@@ -19,11 +19,6 @@ jobs:
           java-version: 17
           cache: 'gradle'
 
-      - name: Setup Python 3.10
-        uses: actions/setup-python@v5
-        with:
-          python-version: '3.10'
-
       - name: Cook Variables from gradle.properties
         run : |
           name=$(grep '^extName=' gradle.properties | cut -d'=' -f2)
