@@ -9,6 +9,7 @@ import dev.brahmkshatriya.echo.common.clients.LikeClient
 import dev.brahmkshatriya.echo.common.clients.LoginClient
 import dev.brahmkshatriya.echo.common.clients.PlaylistClient
 import dev.brahmkshatriya.echo.common.clients.QuickSearchClient
+import dev.brahmkshatriya.echo.common.clients.RadioClient
 import dev.brahmkshatriya.echo.common.clients.TrackClient
 import dev.brahmkshatriya.echo.common.helpers.ContinuationCallback.Companion.await
 import dev.brahmkshatriya.echo.common.helpers.Page
@@ -22,6 +23,7 @@ import dev.brahmkshatriya.echo.common.models.Feed
 import dev.brahmkshatriya.echo.common.models.Feed.Companion.toFeed
 import dev.brahmkshatriya.echo.common.models.ImageHolder.Companion.toImageHolder
 import dev.brahmkshatriya.echo.common.models.Track
+import dev.brahmkshatriya.echo.common.models.Radio
 import dev.brahmkshatriya.echo.common.models.QuickSearchItem
 import dev.brahmkshatriya.echo.common.models.Shelf
 import dev.brahmkshatriya.echo.common.models.Streamable
@@ -40,7 +42,7 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 
 class YandexMusicExtension : ExtensionClient, LoginClient.CustomInput, QuickSearchClient,
-    TrackClient, HomeFeedClient, PlaylistClient, AlbumClient, ArtistClient, LibraryFeedClient, LikeClient {
+    TrackClient, HomeFeedClient, PlaylistClient, AlbumClient, ArtistClient, LibraryFeedClient, LikeClient, RadioClient {
 
 ///region LikeClient
     override suspend fun likeItem(item: EchoMediaItem, shouldLike: Boolean) {
@@ -114,7 +116,7 @@ class YandexMusicExtension : ExtensionClient, LoginClient.CustomInput, QuickSear
         val request = Request.Builder().url(url).header("Authorization", "OAuth $token").build()
         if (type == LibraryTab.TRACKS) {
             if (hasPlus(user) == false) return@Feed Feed.Data(
-                PagedData.Single<Shelf> { listOf(Shelf.Category("no-plus", "Коллекция недоступна без подписки Яндекс Плюс")) },
+                PagedData.Single<Shelf> { listOf(Shelf.Category("no-plus", "Нужен Яндекс Плюс")) },
                 Feed.Buttons.EMPTY,
             )
             val rows = likedTrackRows(request)
@@ -306,6 +308,42 @@ class YandexMusicExtension : ExtensionClient, LoginClient.CustomInput, QuickSear
     }
 ///endregion
 
+///region RadioClient
+    private val myWave = Radio(id = "user:onyourwave", title = "Моя волна", isShareable = false)
+
+    override suspend fun radio(item: EchoMediaItem, context: EchoMediaItem?): Radio {
+        require(item is Track) { "Only tracks support starting a station" }
+        return Radio(
+            id = "track:${item.id}", title = "Радио: ${item.title}", cover = item.cover,
+            isShareable = false,
+        )
+    }
+
+    override suspend fun loadRadio(radio: Radio): Radio = radio
+
+    override suspend fun loadTracks(radio: Radio): Feed<Track> = PagedData.Continuous<Track> { queue ->
+        val token = playbackToken()
+        val url = "https://api.music.yandex.net".toHttpUrl().newBuilder()
+            .addPathSegments("rotor/station").addPathSegment(radio.id).addPathSegment("tracks")
+            .apply { if (queue != null) addQueryParameter("queue", queue) }
+            .build()
+        val request = Request.Builder().url(url).header("Authorization", "OAuth $token").build()
+        val result = http.newCall(request).await().use { response ->
+            check(response.isSuccessful) { "Yandex Music radio failed (HTTP ${response.code})" }
+            (Json.parseToJsonElement(response.body.string()) as? JsonObject)?.obj("result")
+                ?: error("Yandex Music returned no radio result")
+        }
+        val seed = radio.id.takeIf { it.startsWith("track:") }?.removePrefix("track:")
+        val tracks = (result["sequence"] as? JsonArray).orEmpty()
+            .mapNotNull { (it as? JsonObject)?.obj("track") }
+            .filter { it.text("available") != "false" }
+            .mapNotNull { it.toSearchTrack() }
+            .filter { it.id != seed && it.id != queue }
+            .distinctBy { it.id }
+        Page(tracks, tracks.lastOrNull()?.id)
+    }.toFeed()
+///endregion
+
 ///region HomeFeedClient
     override suspend fun loadHomeFeed(): Feed<Shelf> = Feed(
         listOf(Tab("for-you", "Для вас"), Tab("chart", "Чарт")),
@@ -318,7 +356,7 @@ class YandexMusicExtension : ExtensionClient, LoginClient.CustomInput, QuickSear
                 tracks.map { Shelf.Item(it) }
             } else {
                 val result = homeResult("feed")
-                (result["generatedPlaylists"] as? JsonArray).orEmpty().mapNotNull { row ->
+                val playlists = (result["generatedPlaylists"] as? JsonArray).orEmpty().mapNotNull { row ->
                     val playlist = (row as? JsonObject)?.obj("data") ?: return@mapNotNull null
                     val tracks = playlist.homeTracks()
                     val media = playlist.toSearchPlaylist(currentUser?.id)
@@ -330,6 +368,7 @@ class YandexMusicExtension : ExtensionClient, LoginClient.CustomInput, QuickSear
                         list = tracks,
                     )
                 }
+                listOf(Shelf.Item(myWave)) + playlists
             }
         }, if (tab?.id == "chart") queueButtons else Feed.Buttons.EMPTY)
     }
@@ -504,7 +543,7 @@ class YandexMusicExtension : ExtensionClient, LoginClient.CustomInput, QuickSear
             isExplicit = text("explicit") == "true",
             isPlayable = if (text("available") == "false") Track.Playable.No("Track unavailable")
             else Track.Playable.Yes,
-            isRadioSupported = false,
+            isRadioSupported = true,
             isSaveable = false,
             isLikeable = currentUser?.let { hasPlus(it) != false } ?: false,
             isHideable = false,
