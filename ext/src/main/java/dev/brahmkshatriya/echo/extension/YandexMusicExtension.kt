@@ -1,5 +1,6 @@
 package dev.brahmkshatriya.echo.extension
 
+import dev.brahmkshatriya.echo.common.clients.AlbumClient
 import dev.brahmkshatriya.echo.common.clients.ExtensionClient
 import dev.brahmkshatriya.echo.common.clients.HomeFeedClient
 import dev.brahmkshatriya.echo.common.clients.LoginClient
@@ -34,7 +35,46 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 
 class YandexMusicExtension : ExtensionClient, LoginClient.CustomInput, QuickSearchClient,
-    TrackClient, HomeFeedClient, PlaylistClient {
+    TrackClient, HomeFeedClient, PlaylistClient, AlbumClient {
+
+///region AlbumClient
+    override suspend fun loadAlbum(album: Album): Album {
+        val data = albumData(album.id)
+        val loaded = data.toSearchAlbum() ?: album
+        return loaded.copy(
+            id = album.id,
+            cover = loaded.cover ?: album.cover,
+            background = loaded.background ?: album.background,
+            artists = loaded.artists.ifEmpty { album.artists },
+            trackCount = loaded.trackCount ?: album.trackCount,
+            description = data.text("description") ?: album.description,
+            extras = album.extras,
+        )
+    }
+
+    override suspend fun loadTracks(album: Album): Feed<Track> = PagedData.Single {
+        val volumes = albumData(album.id)["volumes"] as? JsonArray
+            ?: error("Yandex Music returned no album track list")
+        volumes.flatMap { disc ->
+            (disc as? JsonArray).orEmpty().mapNotNull { (it as? JsonObject)?.toSearchTrack() }
+        }
+    }.toFeed(queueButtons)
+
+    override suspend fun loadFeed(album: Album): Feed<Shelf>? = null
+
+    private suspend fun albumData(id: String): JsonObject {
+        val token = currentUser?.extras?.get(TOKEN)?.takeIf { it.isNotBlank() }
+            ?: error("Sign in to Yandex Music to open albums")
+        val url = "https://api.music.yandex.net/".toHttpUrl().newBuilder()
+            .addPathSegment("albums").addPathSegment(id).addPathSegment("with-tracks").build()
+        val request = Request.Builder().url(url).header("Authorization", "OAuth $token").build()
+        return http.newCall(request).await().use { response ->
+            check(response.isSuccessful) { "Yandex Music album failed (HTTP ${response.code})" }
+            (Json.parseToJsonElement(response.body.string()) as? JsonObject)?.obj("result")
+                ?: error("Yandex Music returned no album")
+        }
+    }
+///endregion
 
 ///region PlaylistClient
     override suspend fun loadPlaylist(playlist: Playlist): Playlist {
