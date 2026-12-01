@@ -1,6 +1,7 @@
 package dev.brahmkshatriya.echo.extension
 
 import dev.brahmkshatriya.echo.common.clients.AlbumClient
+import dev.brahmkshatriya.echo.common.clients.ArtistClient
 import dev.brahmkshatriya.echo.common.clients.ExtensionClient
 import dev.brahmkshatriya.echo.common.clients.HomeFeedClient
 import dev.brahmkshatriya.echo.common.clients.LoginClient
@@ -35,7 +36,49 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 
 class YandexMusicExtension : ExtensionClient, LoginClient.CustomInput, QuickSearchClient,
-    TrackClient, HomeFeedClient, PlaylistClient, AlbumClient {
+    TrackClient, HomeFeedClient, PlaylistClient, AlbumClient, ArtistClient {
+
+///region ArtistClient
+    override suspend fun loadArtist(artist: Artist): Artist {
+        val data = artistBriefInfo(artist.id).obj("artist")
+            ?: error("Yandex Music returned no artist details")
+        val loaded = data.toSearchArtist() ?: artist
+        return loaded.copy(
+            id = artist.id,
+            cover = loaded.cover ?: artist.cover,
+            background = loaded.background ?: artist.background,
+            bio = data.obj("description")?.text("text") ?: artist.bio,
+            extras = artist.extras,
+        )
+    }
+
+    override suspend fun loadFeed(artist: Artist): Feed<Shelf> {
+        val data = artistBriefInfo(artist.id)
+        val tracks = (data["popularTracks"] as? JsonArray).orEmpty()
+            .mapNotNull { (it as? JsonObject)?.toSearchTrack() }
+        val albums = (data["albums"] as? JsonArray).orEmpty()
+            .mapNotNull { (it as? JsonObject)?.toSearchAlbum() }
+        return Feed(listOf(Tab("popular", "Популярные треки"), Tab("albums", "Альбомы"))) { tab ->
+            val showAlbums = tab?.id == "albums"
+            Feed.Data(PagedData.Single<Shelf> {
+                if (showAlbums) albums.map { Shelf.Item(it) } else tracks.map { Shelf.Item(it) }
+            }, if (!showAlbums && tracks.isNotEmpty()) queueButtons else Feed.Buttons.EMPTY)
+        }
+    }
+
+    private suspend fun artistBriefInfo(id: String): JsonObject {
+        val token = currentUser?.extras?.get(TOKEN)?.takeIf { it.isNotBlank() }
+            ?: error("Sign in to Yandex Music to open artists")
+        val url = "https://api.music.yandex.net/".toHttpUrl().newBuilder()
+            .addPathSegment("artists").addPathSegment(id).addPathSegment("brief-info").build()
+        val request = Request.Builder().url(url).header("Authorization", "OAuth $token").build()
+        return http.newCall(request).await().use { response ->
+            check(response.isSuccessful) { "Yandex Music artist failed (HTTP ${response.code})" }
+            (Json.parseToJsonElement(response.body.string()) as? JsonObject)?.obj("result")
+                ?: error("Yandex Music returned no artist result")
+        }
+    }
+///endregion
 
 ///region AlbumClient
     override suspend fun loadAlbum(album: Album): Album {
