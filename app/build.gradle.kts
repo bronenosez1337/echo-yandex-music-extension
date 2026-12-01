@@ -4,9 +4,14 @@ plugins {
 }
 
 dependencies {
-    implementation(project(":ext"))
+    implementation(project(":ext-android"))
     compileOnly(libs.echo.common)
     compileOnly(libs.kotlin.stdlib)
+
+    androidTestImplementation(libs.androidx.test.runner)
+    androidTestImplementation(libs.junit)
+    androidTestImplementation(libs.kotlin.stdlib)
+    androidTestImplementation(libs.coroutines.core)
 }
 
 java {
@@ -60,11 +65,18 @@ tasks.named("preBuild") {
 android {
     namespace = "dev.brahmkshatriya.echo.extension"
     compileSdk = 36
+
+    sourceSets.named("androidTest") {
+        java.srcDir("../ext/src/test/java")
+    }
     defaultConfig {
         applicationId = "dev.brahmkshatriya.echo.extension.$extId"
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         minSdk = 24
         targetSdk = 36
-
+        ndk {
+            abiFilters += listOf("arm64-v8a", "x86_64")
+        }
         manifestPlaceholders.apply {
             put("type", "dev.brahmkshatriya.echo.${extType}")
             put("id", extId)
@@ -84,7 +96,8 @@ android {
 
     buildTypes {
         all {
-            isMinifyEnabled = true
+            isMinifyEnabled = name != "debug"
+            isShrinkResources = name != "debug"
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 generatedProguard.absolutePath
@@ -92,7 +105,6 @@ android {
         }
     }
 }
-
 fun execute(vararg command: String): String = providers.exec {
     commandLine(*command)
 }.standardOutput.asText.get().trim()

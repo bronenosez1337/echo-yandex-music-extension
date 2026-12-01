@@ -9,10 +9,20 @@ plugins {
 dependencies {
     compileOnly(libs.echo.common)
     compileOnly(libs.kotlin.stdlib)
-
     testImplementation(libs.junit)
-    testImplementation(libs.coroutines.test)
-    testImplementation(libs.echo.common)
+}
+
+// This directory is compiled by :app as instrumentation tests, not by the JVM test task.
+sourceSets.named("test") {
+    java.setSrcDirs(emptyList<String>())
+}
+
+tasks.test {
+    testLogging.showStandardStreams = true
+    systemProperty("yandex.repoRoot", rootProject.projectDir.absolutePath)
+    // Always run this opt-in integration test when requested, without tracking credentials as inputs.
+    outputs.upToDateWhen { false }
+    outputs.doNotCacheIf("The live API response can change") { true }
 }
 
 java {

@@ -1,0 +1,2 @@
+-keep class dev.brahmkshatriya.echo.extension.ChaquopyYandexMusicGateway { public *; }
+-keep interface dev.brahmkshatriya.echo.extension.YandexMusicGateway { public *; }
