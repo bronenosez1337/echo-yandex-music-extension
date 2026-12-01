@@ -18,4 +18,5 @@ dependencyResolutionManagement {
 val extName: String by settings
 rootProject.name = extName
 include(":app")
-include(":ext", ":ext-android")
+include(":ext")
+if (providers.gradleProperty("withPython").orNull == "true") include(":ext-android")

@@ -1,6 +1,7 @@
 package dev.brahmkshatriya.echo.extension
 
 import dev.brahmkshatriya.echo.common.clients.ExtensionClient
+import dev.brahmkshatriya.echo.common.clients.HomeFeedClient
 import dev.brahmkshatriya.echo.common.clients.LoginClient
 import dev.brahmkshatriya.echo.common.clients.QuickSearchClient
 import dev.brahmkshatriya.echo.common.clients.TrackClient
@@ -32,7 +33,53 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 
 class YandexMusicExtension : ExtensionClient, LoginClient.CustomInput, QuickSearchClient,
-    TrackClient {
+    TrackClient, HomeFeedClient {
+
+///region HomeFeedClient
+    override suspend fun loadHomeFeed(): Feed<Shelf> = Feed(
+        listOf(Tab("for-you", "Для вас"), Tab("chart", "Чарт")),
+    ) { tab ->
+        Feed.Data(PagedData.Single {
+            if (tab?.id == "chart") {
+                val result = homeResult("landing3/chart")
+                val chart = result.obj("chart")
+                val tracks = chart?.homeTracks().orEmpty()
+                tracks.map { Shelf.Item(it) }
+            } else {
+                val result = homeResult("feed")
+                (result["generatedPlaylists"] as? JsonArray).orEmpty().mapNotNull { row ->
+                    val playlist = (row as? JsonObject)?.obj("data") ?: return@mapNotNull null
+                    val tracks = playlist.homeTracks()
+                    val media = playlist.toSearchPlaylist()
+                    if (tracks.isEmpty()) media?.let { Shelf.Item(it) }
+                    else Shelf.Lists.Items(
+                        id = media?.id ?: playlist.text("title") ?: tracks.first().id,
+                        title = playlist.text("title") ?: "Подборка",
+                        list = tracks,
+                    )
+                }
+            }
+        }, if (tab?.id == "chart") queueButtons else Feed.Buttons.EMPTY)
+    }
+
+    // Echo uses this flag to enqueue adjacent loaded tracks when a track is tapped.
+    private val queueButtons = Feed.Buttons.EMPTY.copy(showPlayAndShuffle = true)
+
+    private suspend fun homeResult(path: String): JsonObject {
+        val token = currentUser?.extras?.get(TOKEN)?.takeIf { it.isNotBlank() }
+            ?: error("Sign in to Yandex Music to load the home feed")
+        val request = Request.Builder().url("https://api.music.yandex.net/$path")
+            .header("Authorization", "OAuth $token").build()
+        return http.newCall(request).await().use { response ->
+            check(response.isSuccessful) { "Yandex Music home feed failed (HTTP ${response.code})" }
+            (Json.parseToJsonElement(response.body.string()) as? JsonObject)?.obj("result")
+                ?: error("Yandex Music returned no home feed result")
+        }
+    }
+
+    private fun JsonObject.homeTracks(): List<Track> = (get("tracks") as? JsonArray).orEmpty()
+        .mapNotNull { row -> (row as? JsonObject)?.obj("track")?.toSearchTrack() }
+///endregion
 
 ///region TrackClient
     private val playback by lazy { YandexMusicPlayback(http) }
@@ -89,7 +136,7 @@ class YandexMusicExtension : ExtensionClient, LoginClient.CustomInput, QuickSear
 
         return Feed(SearchType.entries.map { Tab(it.apiType, it.label) }) { tab ->
             val type = SearchType.entries.firstOrNull { it.apiType == tab?.id } ?: SearchType.TRACK
-            Feed.Data(searchPages(text, type), Feed.Buttons.EMPTY)
+            Feed.Data(searchPages(text, type), if (type == SearchType.TRACK) queueButtons else Feed.Buttons.EMPTY)
         }
     }
 

@@ -81,7 +81,7 @@ context. The standalone JVM JAR cannot run the script on its own.
 Build the APK with Python 3.10 available. If Gradle cannot find it automatically:
 
 ```powershell
-.\gradlew.bat :app:assembleDebug "-PchaquopyBuildPython=C:\path\to\Python310\python.exe"
+.\gradlew.bat :app:assembleDebug -PwithPython=true "-PchaquopyBuildPython=C:\path\to\Python310\python.exe"
 ```
 
 In Android code, create `ChaquopyYandexMusicGateway(extensionContext)` and pass it
@@ -175,3 +175,6 @@ local CPython; it does not build an APK or exercise Chaquopy. Set
 `YANDEX_MUSIC_TEST_PYTHON` to override the path to the interpreter. The stubbed
 check needs no token; the live check inherits `YANDEX_MUSIC_TOKEN` and
 `YANDEX_MUSIC_TRACK_ID` and skips when either is missing.
+
+Default APK build (no Python or Chaquopy): `.\gradlew.bat :app:assembleDebug`.
+The optional Chaquopy build and its Android test require `-PwithPython=true`.

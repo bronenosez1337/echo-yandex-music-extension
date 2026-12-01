@@ -3,8 +3,10 @@ plugins {
     alias(libs.plugins.kotlin.android)
 }
 
+val withPython = providers.gradleProperty("withPython").orNull == "true"
+
 dependencies {
-    implementation(project(":ext-android"))
+    implementation(project(if (withPython) ":ext-android" else ":ext"))
     compileOnly(libs.echo.common)
     compileOnly(libs.kotlin.stdlib)
 
@@ -66,7 +68,7 @@ android {
     namespace = "dev.brahmkshatriya.echo.extension"
     compileSdk = 36
 
-    sourceSets.named("androidTest") {
+    if (withPython) sourceSets.named("androidTest") {
         java.srcDir("../ext/src/test/java")
     }
     defaultConfig {
