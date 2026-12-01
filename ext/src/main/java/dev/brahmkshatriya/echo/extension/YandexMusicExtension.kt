@@ -2,7 +2,8 @@ package dev.brahmkshatriya.echo.extension
 
 import dev.brahmkshatriya.echo.common.clients.ExtensionClient
 import dev.brahmkshatriya.echo.common.clients.LoginClient
-import dev.brahmkshatriya.echo.common.clients.SearchFeedClient
+import dev.brahmkshatriya.echo.common.clients.QuickSearchClient
+import dev.brahmkshatriya.echo.common.clients.TrackClient
 import dev.brahmkshatriya.echo.common.helpers.ContinuationCallback.Companion.await
 import dev.brahmkshatriya.echo.common.helpers.Page
 import dev.brahmkshatriya.echo.common.helpers.PagedData
@@ -14,7 +15,9 @@ import dev.brahmkshatriya.echo.common.models.Feed
 import dev.brahmkshatriya.echo.common.models.Feed.Companion.toFeed
 import dev.brahmkshatriya.echo.common.models.ImageHolder.Companion.toImageHolder
 import dev.brahmkshatriya.echo.common.models.Track
+import dev.brahmkshatriya.echo.common.models.QuickSearchItem
 import dev.brahmkshatriya.echo.common.models.Shelf
+import dev.brahmkshatriya.echo.common.models.Streamable
 import dev.brahmkshatriya.echo.common.models.User
 import dev.brahmkshatriya.echo.common.settings.Setting
 import dev.brahmkshatriya.echo.common.settings.Settings
@@ -28,8 +31,56 @@ import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
 
-class YandexMusicExtension : ExtensionClient, LoginClient.CustomInput, SearchFeedClient {
+class YandexMusicExtension : ExtensionClient, LoginClient.CustomInput, QuickSearchClient,
+    TrackClient {
 
+///region TrackClient
+    private val playback by lazy { YandexMusicPlayback(http) }
+
+    override suspend fun loadTrack(track: Track, isDownload: Boolean): Track {
+        val streams = playback.qualities(playbackToken(), track.id)
+        check(streams.isNotEmpty()) { "No full-length streams available for this track" }
+        return track.copy(isPlayable = Track.Playable.Yes, streamables = streams)
+    }
+
+    override suspend fun loadStreamableMedia(
+        streamable: Streamable,
+        isDownload: Boolean,
+    ): Streamable.Media = playback.resolve(playbackToken(), streamable)
+
+    override suspend fun loadFeed(track: Track): Feed<Shelf>? = null
+
+    private fun playbackToken(): String = currentUser?.extras?.get(TOKEN)?.takeIf { it.isNotBlank() }
+        ?: error("Sign in to Yandex Music to play tracks")
+///endregion
+
+///region QuickSearchClient
+    override suspend fun quickSearch(query: String): List<QuickSearchItem> {
+        val part = query.trim()
+        if (part.isEmpty()) return emptyList()
+        val token = currentUser?.extras?.get(TOKEN)?.takeIf { it.isNotBlank() } ?: return emptyList()
+        val url = "https://api.music.yandex.net/search/suggest".toHttpUrl().newBuilder()
+            .addQueryParameter("part", part)
+            .build()
+        val request = Request.Builder().url(url).header("Authorization", "OAuth $token").build()
+        return try {
+            http.newCall(request).await().use { response ->
+                if (!response.isSuccessful) return emptyList()
+                val result = (Json.parseToJsonElement(response.body.string()) as? JsonObject)?.obj("result")
+                (result?.get("suggestions") as? JsonArray).orEmpty()
+                    .mapNotNull { (it as? JsonPrimitive)?.takeIf { value -> value.isString }?.contentOrNull?.trim() }
+                    .filter { it.isNotEmpty() }
+                    .distinct()
+                    .map { QuickSearchItem.Query(it, false) }
+            }
+        } catch (_: java.io.IOException) {
+            emptyList()
+        } catch (_: kotlinx.serialization.SerializationException) {
+            emptyList()
+        }
+    }
+
+    override suspend fun deleteQuickSearch(item: QuickSearchItem) = Unit
 
     private fun JsonObject.text(key: String) = (get(key) as? JsonPrimitive)?.contentOrNull
     override suspend fun loadSearchFeed(query: String): Feed<Shelf> {
@@ -131,7 +182,8 @@ class YandexMusicExtension : ExtensionClient, LoginClient.CustomInput, SearchFee
             artists = searchArtists(),
             duration = text("durationMs")?.toLongOrNull(),
             isExplicit = text("explicit") == "true",
-            isPlayable = Track.Playable.No("Playback is not implemented"),
+            isPlayable = if (text("available") == "false") Track.Playable.No("Track unavailable")
+            else Track.Playable.Yes,
             isRadioSupported = false,
             isSaveable = false,
             isLikeable = false,
@@ -139,6 +191,7 @@ class YandexMusicExtension : ExtensionClient, LoginClient.CustomInput, SearchFee
             isShareable = false,
         )
     }
+///endregion
 
 ///region LoginClient.CustomInput
 

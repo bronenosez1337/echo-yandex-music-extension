@@ -10,6 +10,7 @@ dependencies {
     compileOnly(libs.echo.common)
     compileOnly(libs.kotlin.stdlib)
     testImplementation(libs.junit)
+    testImplementation(libs.echo.common)
 }
 
 // This directory is compiled by :app as instrumentation tests, not by the JVM test task.
