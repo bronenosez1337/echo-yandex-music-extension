@@ -4,15 +4,27 @@ import dev.brahmkshatriya.echo.common.clients.ExtensionClient
 import dev.brahmkshatriya.echo.common.clients.LoginClient
 import dev.brahmkshatriya.echo.common.clients.SearchFeedClient
 import dev.brahmkshatriya.echo.common.helpers.ContinuationCallback.Companion.await
+import dev.brahmkshatriya.echo.common.helpers.Page
+import dev.brahmkshatriya.echo.common.helpers.PagedData
+import dev.brahmkshatriya.echo.common.models.Album
+import dev.brahmkshatriya.echo.common.models.Artist
+import dev.brahmkshatriya.echo.common.models.Playlist
+import dev.brahmkshatriya.echo.common.models.Tab
 import dev.brahmkshatriya.echo.common.models.Feed
+import dev.brahmkshatriya.echo.common.models.Feed.Companion.toFeed
+import dev.brahmkshatriya.echo.common.models.ImageHolder.Companion.toImageHolder
+import dev.brahmkshatriya.echo.common.models.Track
 import dev.brahmkshatriya.echo.common.models.Shelf
 import dev.brahmkshatriya.echo.common.models.User
 import dev.brahmkshatriya.echo.common.settings.Setting
 import dev.brahmkshatriya.echo.common.settings.Settings
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
+import okhttp3.HttpUrl.Companion.toHttpUrl
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
 
@@ -21,7 +33,111 @@ class YandexMusicExtension : ExtensionClient, LoginClient.CustomInput, SearchFee
 
     private fun JsonObject.text(key: String) = (get(key) as? JsonPrimitive)?.contentOrNull
     override suspend fun loadSearchFeed(query: String): Feed<Shelf> {
-        TODO("Not yet implemented")
+        val text = query.trim()
+        if (text.isEmpty()) return emptyList<Shelf>().toFeed(Feed.Buttons.EMPTY)
+
+        return Feed(SearchType.entries.map { Tab(it.apiType, it.label) }) { tab ->
+            val type = SearchType.entries.firstOrNull { it.apiType == tab?.id } ?: SearchType.TRACK
+            Feed.Data(searchPages(text, type), Feed.Buttons.EMPTY)
+        }
+    }
+
+    private fun searchPages(text: String, type: SearchType) =
+        PagedData.Continuous<Shelf> { continuation ->
+            val page = continuation?.toInt() ?: 0
+            val token = currentUser?.extras?.get(TOKEN)?.takeIf { it.isNotBlank() }
+                ?: error("Sign in to Yandex Music to search")
+            val url = "https://api.music.yandex.net/search".toHttpUrl().newBuilder()
+                .addQueryParameter("text", text)
+                .addQueryParameter("type", type.apiType)
+                .addQueryParameter("page", page.toString())
+                .build()
+            val request = Request.Builder().url(url).header("Authorization", "OAuth $token").build()
+            val result = http.newCall(request).await().use { response ->
+                check(response.isSuccessful) { "Yandex Music search failed (HTTP ${response.code})" }
+                (Json.parseToJsonElement(response.body.string()) as? JsonObject)?.obj("result")
+                    ?: error("Yandex Music returned no search result")
+            }
+            val section = result.obj(type.section)
+            val rows = (section?.get("results") as? JsonArray).orEmpty()
+            val items = rows.mapNotNull { row ->
+                val item = row as? JsonObject ?: return@mapNotNull null
+                val media = when (type) {
+                    SearchType.TRACK -> item.toSearchTrack()
+                    SearchType.ARTIST -> item.toSearchArtist()
+                    SearchType.ALBUM -> item.toSearchAlbum()
+                    SearchType.PLAYLIST -> item.toSearchPlaylist()
+                }
+                media?.let { Shelf.Item(it) }
+            }
+            val pager = section?.obj("pager")
+            val total = section?.text("total")?.toLongOrNull() ?: pager?.text("total")?.toLongOrNull() ?: 0
+            val perPage = (section?.text("perPage")?.toLongOrNull()
+                ?: pager?.text("perPage")?.toLongOrNull()
+                ?: result.text("perPage")?.toLongOrNull())?.takeIf { it > 0 } ?: rows.size.toLong()
+            val next = if (rows.isNotEmpty() && (page + 1L) * perPage < total) {
+                (page + 1).toString()
+            } else null
+            Page(items, next)
+        }
+
+    private enum class SearchType(val apiType: String, val section: String, val label: String) {
+        TRACK("track", "tracks", "Tracks"),
+        ARTIST("artist", "artists", "Artists"),
+        ALBUM("album", "albums", "Albums"),
+        PLAYLIST("playlist", "playlists", "Playlists"),
+    }
+
+    private fun JsonObject.toSearchArtist(): Artist? {
+        val id = text("id") ?: return null
+        val name = text("name") ?: return null
+        return Artist(id, name, cover = image(obj("cover")?.text("uri")),
+            isRadioSupported = false, isFollowable = false, isShareable = false)
+    }
+
+    private fun JsonObject.toSearchAlbum(): Album? {
+        val id = text("id") ?: return null
+        val title = text("title") ?: return null
+        return Album(id, title, cover = image(text("coverUri")), artists = searchArtists(),
+            trackCount = text("trackCount")?.toLongOrNull(), isRadioSupported = false,
+            isSaveable = false, isShareable = false)
+    }
+
+    private fun JsonObject.toSearchPlaylist(): Playlist? {
+        val uid = text("uid") ?: obj("owner")?.text("uid") ?: return null
+        val kind = text("kind") ?: return null
+        val title = text("title") ?: return null
+        return Playlist("$uid:$kind", title, isEditable = false, cover = image(obj("cover")?.text("uri") ?: text("ogImage")),
+            trackCount = text("trackCount")?.toLongOrNull(), isRadioSupported = false,
+            isSaveable = false, isShareable = false)
+    }
+
+    private fun JsonObject.searchArtists() = (get("artists") as? JsonArray).orEmpty()
+        .mapNotNull { (it as? JsonObject)?.toSearchArtist() }
+
+    private fun image(uri: String?) = uri?.takeIf { it.isNotBlank() }?.replace("%%", "400x400")
+        ?.let { if ("://" in it) it else "https://${it.removePrefix("//")}" }
+        ?.toHttpUrlOrNull()?.takeIf { it.isHttps }?.toString()?.toImageHolder()
+
+    private fun JsonObject.obj(key: String) = get(key) as? JsonObject
+
+    private fun JsonObject.toSearchTrack(): Track? {
+        val id = text("id")?.takeIf { it.isNotBlank() } ?: return null
+        val title = text("title")?.takeIf { it.isNotBlank() } ?: return null
+        return Track(
+            id = id,
+            title = title,
+            cover = image(text("coverUri")),
+            artists = searchArtists(),
+            duration = text("durationMs")?.toLongOrNull(),
+            isExplicit = text("explicit") == "true",
+            isPlayable = Track.Playable.No("Playback is not implemented"),
+            isRadioSupported = false,
+            isSaveable = false,
+            isLikeable = false,
+            isHideable = false,
+            isShareable = false,
+        )
     }
 
 ///region LoginClient.CustomInput
