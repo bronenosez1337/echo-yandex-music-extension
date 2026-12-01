@@ -4,6 +4,7 @@ import dev.brahmkshatriya.echo.common.clients.AlbumClient
 import dev.brahmkshatriya.echo.common.clients.ArtistClient
 import dev.brahmkshatriya.echo.common.clients.ExtensionClient
 import dev.brahmkshatriya.echo.common.clients.HomeFeedClient
+import dev.brahmkshatriya.echo.common.clients.LibraryFeedClient
 import dev.brahmkshatriya.echo.common.clients.LoginClient
 import dev.brahmkshatriya.echo.common.clients.PlaylistClient
 import dev.brahmkshatriya.echo.common.clients.QuickSearchClient
@@ -32,11 +33,82 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
+import okhttp3.FormBody
 import okhttp3.OkHttpClient
 import okhttp3.Request
 
 class YandexMusicExtension : ExtensionClient, LoginClient.CustomInput, QuickSearchClient,
-    TrackClient, HomeFeedClient, PlaylistClient, AlbumClient, ArtistClient {
+    TrackClient, HomeFeedClient, PlaylistClient, AlbumClient, ArtistClient, LibraryFeedClient {
+
+///region LibraryFeedClient
+    private enum class LibraryTab(val title: String, val path: String) {
+        TRACKS("Любимые треки", "likes/tracks"),
+        PLAYLISTS("Мои плейлисты", "playlists/list"),
+        LIKED_PLAYLISTS("Любимые плейлисты", "likes/playlists"),
+        ALBUMS("Альбомы", "likes/albums"),
+        ARTISTS("Исполнители", "likes/artists"),
+    }
+
+    override suspend fun loadLibraryFeed(): Feed<Shelf> = Feed(
+        LibraryTab.entries.map { Tab(it.name, it.title) },
+    ) { tab ->
+        val type = LibraryTab.entries.firstOrNull { it.name == tab?.id } ?: LibraryTab.TRACKS
+        val user = currentUser ?: error("Sign in to Yandex Music to open the library")
+        val token = user.extras[TOKEN]?.takeIf { it.isNotBlank() }
+            ?: error("Sign in to Yandex Music to open the library")
+        val url = "https://api.music.yandex.net/".toHttpUrl().newBuilder()
+            .addPathSegment("users").addPathSegment(user.id).addPathSegments(type.path).build()
+        val request = Request.Builder().url(url).header("Authorization", "OAuth $token").build()
+        if (type == LibraryTab.TRACKS) {
+            val result = libraryResult(request) as? JsonObject ?: error("Invalid liked tracks response")
+            val rows = result["tracks"] as? JsonArray ?: error("Missing liked tracks list")
+            Feed.Data(PagedData.Continuous<Shelf> { continuation ->
+                val start = continuation?.toInt() ?: 0
+                val end = minOf(start + 50, rows.size)
+                val items = libraryTracks(rows.subList(start, end), token).map { Shelf.Item(it) }
+                Page(items, end.toString().takeIf { end < rows.size })
+            }, queueButtons)
+        } else {
+            Feed.Data(PagedData.Single<Shelf> {
+                val rows = libraryResult(request) as? JsonArray ?: error("Invalid Yandex Music library list")
+                rows.mapNotNull { row ->
+                    val item = row as? JsonObject ?: return@mapNotNull null
+                    val media = when (type) {
+                        LibraryTab.PLAYLISTS -> item.toSearchPlaylist(user.id)
+                        LibraryTab.LIKED_PLAYLISTS -> item.obj("playlist")?.toSearchPlaylist()
+                        LibraryTab.ALBUMS -> item.obj("album")?.toSearchAlbum()
+                        LibraryTab.ARTISTS -> item.obj("artist")?.toSearchArtist()
+                        LibraryTab.TRACKS -> null
+                    }
+                    media?.let { Shelf.Item(it) }
+                }
+            }, Feed.Buttons.EMPTY)
+        }
+    }
+
+    private suspend fun libraryTracks(rows: List<kotlinx.serialization.json.JsonElement>, token: String): List<Track> {
+        val entries = rows.mapNotNull { row ->
+            val item = row as? JsonObject ?: return@mapNotNull null
+            val embedded = item.obj("track")?.toSearchTrack()
+            (item.text("id") ?: embedded?.id ?: return@mapNotNull null) to embedded
+        }
+        val missing = entries.filter { it.second == null }.map { it.first }.distinct()
+        val resolved = if (missing.isEmpty()) emptyMap() else {
+            val body = FormBody.Builder().add("track-ids", missing.joinToString(",")).build()
+            val request = Request.Builder().url("https://api.music.yandex.net/tracks")
+                .header("Authorization", "OAuth $token").post(body).build()
+            val result = libraryResult(request) as? JsonArray ?: error("Invalid track details response")
+            result.mapNotNull { (it as? JsonObject)?.toSearchTrack() }.associateBy { it.id }
+        }
+        return entries.mapNotNull { (id, track) -> track ?: resolved[id] }
+    }
+
+    private suspend fun libraryResult(request: Request) = http.newCall(request).await().use { response ->
+        check(response.isSuccessful) { "Yandex Music library failed (HTTP ${response.code})" }
+        (Json.parseToJsonElement(response.body.string()) as? JsonObject)?.get("result")
+            ?: error("Yandex Music returned no library result")
+    }
+///endregion
 
 ///region ArtistClient
     override suspend fun loadArtist(artist: Artist): Artist {
