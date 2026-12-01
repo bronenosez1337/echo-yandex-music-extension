@@ -5,6 +5,7 @@ import dev.brahmkshatriya.echo.common.clients.ArtistClient
 import dev.brahmkshatriya.echo.common.clients.ExtensionClient
 import dev.brahmkshatriya.echo.common.clients.HomeFeedClient
 import dev.brahmkshatriya.echo.common.clients.LibraryFeedClient
+import dev.brahmkshatriya.echo.common.clients.LikeClient
 import dev.brahmkshatriya.echo.common.clients.LoginClient
 import dev.brahmkshatriya.echo.common.clients.PlaylistClient
 import dev.brahmkshatriya.echo.common.clients.QuickSearchClient
@@ -16,6 +17,7 @@ import dev.brahmkshatriya.echo.common.models.Album
 import dev.brahmkshatriya.echo.common.models.Artist
 import dev.brahmkshatriya.echo.common.models.Playlist
 import dev.brahmkshatriya.echo.common.models.Tab
+import dev.brahmkshatriya.echo.common.models.EchoMediaItem
 import dev.brahmkshatriya.echo.common.models.Feed
 import dev.brahmkshatriya.echo.common.models.Feed.Companion.toFeed
 import dev.brahmkshatriya.echo.common.models.ImageHolder.Companion.toImageHolder
@@ -38,7 +40,58 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 
 class YandexMusicExtension : ExtensionClient, LoginClient.CustomInput, QuickSearchClient,
-    TrackClient, HomeFeedClient, PlaylistClient, AlbumClient, ArtistClient, LibraryFeedClient {
+    TrackClient, HomeFeedClient, PlaylistClient, AlbumClient, ArtistClient, LibraryFeedClient, LikeClient {
+
+///region LikeClient
+    override suspend fun likeItem(item: EchoMediaItem, shouldLike: Boolean) {
+        require(item is Track) { "Only tracks can be liked" }
+        val action = if (shouldLike) "add-multiple" else "remove"
+        val body = FormBody.Builder().add("track-ids", item.id).build()
+        val request = likedTracksRequest(action).post(body).build()
+        http.newCall(request).await().use { response ->
+            check(response.isSuccessful) { "Yandex Music could not update liked tracks (HTTP ${response.code})" }
+        }
+    }
+
+    override suspend fun isItemLiked(item: EchoMediaItem): Boolean {
+        if (item !is Track || !item.isLikeable) return false
+        val user = currentUser ?: return false
+        if (hasPlus(user) == false) return false
+        // Echo can query this while loading media. A failed read must not block playback.
+        val rows = try {
+            likedTrackRows(likedTracksRequest().build())
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (_: java.io.IOException) {
+            return false
+        } catch (_: kotlinx.serialization.SerializationException) {
+            return false
+        } catch (_: IllegalStateException) {
+            return false
+        }
+        val trackId = item.id.substringBefore(':')
+        return rows.any { row ->
+            val entry = row as? JsonObject
+            val id = entry?.text("id") ?: entry?.obj("track")?.text("id")
+            id?.substringBefore(':') == trackId
+        }
+    }
+
+    private fun likedTracksRequest(action: String? = null): Request.Builder {
+        val user = currentUser ?: error("Sign in to Yandex Music to manage liked tracks")
+        val token = user.extras[TOKEN]?.takeIf { it.isNotBlank() }
+            ?: error("Sign in to Yandex Music to manage liked tracks")
+        val url = "https://api.music.yandex.net/".toHttpUrl().newBuilder()
+            .addPathSegment("users").addPathSegment(user.id).addPathSegments("likes/tracks")
+        if (action != null) url.addPathSegment(action)
+        return Request.Builder().url(url.build()).header("Authorization", "OAuth $token")
+    }
+
+    private suspend fun likedTrackRows(request: Request): JsonArray {
+        val result = libraryResult(request) as? JsonObject ?: error("Invalid liked tracks response")
+        return result["tracks"] as? JsonArray ?: error("Missing liked tracks list")
+    }
+///endregion
 
 ///region LibraryFeedClient
     private enum class LibraryTab(val title: String, val path: String) {
@@ -60,8 +113,11 @@ class YandexMusicExtension : ExtensionClient, LoginClient.CustomInput, QuickSear
             .addPathSegment("users").addPathSegment(user.id).addPathSegments(type.path).build()
         val request = Request.Builder().url(url).header("Authorization", "OAuth $token").build()
         if (type == LibraryTab.TRACKS) {
-            val result = libraryResult(request) as? JsonObject ?: error("Invalid liked tracks response")
-            val rows = result["tracks"] as? JsonArray ?: error("Missing liked tracks list")
+            if (hasPlus(user) == false) return@Feed Feed.Data(
+                PagedData.Single<Shelf> { listOf(Shelf.Category("no-plus", "Коллекция недоступна без подписки Яндекс Плюс")) },
+                Feed.Buttons.EMPTY,
+            )
+            val rows = likedTrackRows(request)
             Feed.Data(PagedData.Continuous<Shelf> { continuation ->
                 val start = continuation?.toInt() ?: 0
                 val end = minOf(start + 50, rows.size)
@@ -240,7 +296,7 @@ class YandexMusicExtension : ExtensionClient, LoginClient.CustomInput, QuickSear
     }
 ///endregion
 
-    private fun logPlaylistShape(source: String, data: JsonObject) {
+    private suspend fun logPlaylistShape(source: String, data: JsonObject) {
         val rows = data["tracks"] as? JsonArray
         java.util.logging.Logger.getLogger("YandexMusicPlaylist").info(
             "Playlist API ($source): trackCount=${data.text("trackCount")?.toLongOrNull()}, " +
@@ -293,7 +349,7 @@ class YandexMusicExtension : ExtensionClient, LoginClient.CustomInput, QuickSear
         }
     }
 
-    private fun JsonObject.homeTracks(): List<Track> = (get("tracks") as? JsonArray).orEmpty()
+    private suspend fun JsonObject.homeTracks(): List<Track> = (get("tracks") as? JsonArray).orEmpty()
         .mapNotNull { row -> (row as? JsonObject)?.obj("track")?.toSearchTrack() }
 ///endregion
 
@@ -303,7 +359,8 @@ class YandexMusicExtension : ExtensionClient, LoginClient.CustomInput, QuickSear
     override suspend fun loadTrack(track: Track, isDownload: Boolean): Track {
         val streams = playback.qualities(playbackToken(), track.id)
         check(streams.isNotEmpty()) { "No full-length streams available for this track" }
-        return track.copy(isPlayable = Track.Playable.Yes, streamables = streams)
+        return track.copy(isPlayable = Track.Playable.Yes, streamables = streams,
+            isLikeable = currentUser?.let { hasPlus(it) != false } ?: false)
     }
 
     override suspend fun loadStreamableMedia(
@@ -435,7 +492,7 @@ class YandexMusicExtension : ExtensionClient, LoginClient.CustomInput, QuickSear
 
     private fun JsonObject.obj(key: String) = get(key) as? JsonObject
 
-    private fun JsonObject.toSearchTrack(): Track? {
+    private suspend fun JsonObject.toSearchTrack(): Track? {
         val id = text("id")?.takeIf { it.isNotBlank() } ?: return null
         val title = text("title")?.takeIf { it.isNotBlank() } ?: return null
         return Track(
@@ -449,7 +506,7 @@ class YandexMusicExtension : ExtensionClient, LoginClient.CustomInput, QuickSear
             else Track.Playable.Yes,
             isRadioSupported = false,
             isSaveable = false,
-            isLikeable = false,
+            isLikeable = currentUser?.let { hasPlus(it) != false } ?: false,
             isHideable = false,
             isShareable = false,
         )
@@ -494,6 +551,31 @@ class YandexMusicExtension : ExtensionClient, LoginClient.CustomInput, QuickSear
         val name = account.text("displayName")?.takeIf { it.isNotBlank() }
             ?: account.text("login")?.takeIf { it.isNotBlank() } ?: "Yandex Music"
         return listOf(User(id = id, name = name, extras = mapOf(TOKEN to token)))
+    }
+
+    private class PlusStatus(val user: User, val value: Boolean?, val checkedAt: Long = System.nanoTime())
+    @Volatile private var plusStatus: PlusStatus? = null
+
+    private suspend fun hasPlus(user: User): Boolean? {
+        val token = user.extras[TOKEN]?.takeIf { it.isNotBlank() } ?: return null
+        plusStatus?.takeIf { it.user === user && System.nanoTime() - it.checkedAt < 60_000_000_000L }
+            ?.let { return it.value }
+        val request = Request.Builder().url("https://api.music.yandex.net/account/status")
+            .header("Authorization", "OAuth $token").build()
+        val value = try {
+            http.newCall(request).await().use { response ->
+                if (!response.isSuccessful) return@use null
+                val body = Json.parseToJsonElement(response.body.string()) as? JsonObject
+                val flag = body?.obj("result")?.obj("plus")?.get("hasPlus") as? JsonPrimitive
+                flag?.takeUnless { it.isString }?.contentOrNull?.toBooleanStrictOrNull()
+            }
+        } catch (_: java.io.IOException) {
+            null
+        } catch (_: kotlinx.serialization.SerializationException) {
+            null
+        }
+        plusStatus = PlusStatus(user, value)
+        return value
     }
 
     override fun setLoginUser(user: User?) { currentUser = user }
