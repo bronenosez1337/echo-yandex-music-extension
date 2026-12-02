@@ -1,0 +1,107 @@
+package dev.brahmkshatriya.echo.extension.api
+
+import dev.brahmkshatriya.echo.common.helpers.ContinuationCallback.Companion.await
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import okhttp3.FormBody
+import okhttp3.HttpUrl
+import okhttp3.HttpUrl.Companion.toHttpUrl
+import okhttp3.OkHttpClient
+import okhttp3.Request
+
+internal class YandexMusicApi(private val http: OkHttpClient) {
+    private val base = "https://api.music.yandex.net/".toHttpUrl()
+
+    private fun endpoint(vararg segments: String) = base.newBuilder().apply {
+        segments.forEach { addPathSegment(it) }
+    }
+
+    private fun request(token: String, url: HttpUrl) = Request.Builder()
+        .url(url).header("Authorization", "OAuth $token")
+
+    private suspend fun result(request: Request, operation: String? = null, logPath: String? = null) =
+        http.newCall(request).await().use { response ->
+            if (logPath != null) println("YandexMusicLibrary: ${request.method} $logPath HTTP ${response.code}")
+            if (!response.isSuccessful) {
+                if (operation == null) return@use null
+                error("Yandex Music $operation failed (HTTP ${response.code})")
+            }
+            (Json.parseToJsonElement(response.body.string()) as? JsonObject)?.get("result")
+        }
+
+    private suspend fun getObject(
+        token: String, url: HttpUrl, operation: String, missing: String = "$operation result",
+    ): JsonObject = result(request(token, url).build(), operation) as? JsonObject
+        ?: error("Yandex Music returned no $missing")
+
+    suspend fun artist(token: String, id: String) =
+        getObject(token, endpoint("artists", id, "brief-info").build(), "artist")
+
+    suspend fun album(token: String, id: String) =
+        getObject(token, endpoint("albums", id, "with-tracks").build(), "album", "album")
+
+    suspend fun playlist(token: String, uid: String, kind: String) =
+        getObject(token, endpoint("users", uid, "playlists", kind).build(), "playlist", "playlist")
+
+    suspend fun home(token: String, path: String) =
+        getObject(token, base.newBuilder().addPathSegments(path).build(), "home feed")
+
+    suspend fun radio(token: String, station: String, queue: String?) = getObject(
+        token, endpoint("rotor", "station", station, "tracks").apply {
+            if (queue != null) addQueryParameter("queue", queue)
+        }.build(), "radio",
+    )
+
+    suspend fun search(token: String, text: String, type: String, page: Int) = getObject(
+        token, endpoint("search").addQueryParameter("text", text).addQueryParameter("type", type)
+            .addQueryParameter("page", page.toString()).build(), "search",
+    )
+
+    suspend fun suggestions(token: String, part: String): JsonArray {
+        val url = endpoint("search", "suggest").addQueryParameter("part", part).build()
+        val result = result(request(token, url).build()) as? JsonObject
+        return result?.get("suggestions") as? JsonArray ?: JsonArray(emptyList())
+    }
+
+    suspend fun signIn(token: String): JsonObject {
+        val result = result(request(token, endpoint("account", "status").build()).build(), "sign-in")
+        return (result as? JsonObject)?.get("account") as? JsonObject
+            ?: error("Yandex Music returned no account")
+    }
+
+    suspend fun accountStatus(token: String) =
+        result(request(token, endpoint("account", "status").build()).build()) as? JsonObject
+
+    suspend fun library(token: String, uid: String, path: String) = libraryResult(
+        request(token, endpoint("users", uid).addPathSegments(path).apply {
+            if (path == "likes/albums") addQueryParameter("rich", "true")
+        }.build()).build(),
+        logPath = if (path == "likes/tracks") "/users/{uid}/likes/tracks" else null,
+    )
+
+    suspend fun likedTracks(token: String, uid: String): JsonArray {
+        val result = library(token, uid, "likes/tracks") as? JsonObject
+            ?: error("Invalid liked tracks response")
+        return result["tracks"] as? JsonArray ?: error("Missing liked tracks list")
+    }
+
+    suspend fun setLiked(token: String, uid: String, trackId: String, shouldLike: Boolean) {
+        val action = if (shouldLike) "add-multiple" else "remove"
+        val url = endpoint("users", uid, "likes", "tracks", action).build()
+        val request = request(token, url).post(trackIds(trackId)).build()
+        http.newCall(request).await().use { response ->
+            check(response.isSuccessful) { "Yandex Music could not update liked tracks (HTTP ${response.code})" }
+        }
+    }
+
+    suspend fun tracks(token: String, ids: List<String>): JsonArray = libraryResult(
+        request(token, endpoint("tracks").build()).post(trackIds(ids.joinToString(","))).build(),
+        logPath = "/tracks",
+    ) as? JsonArray ?: error("Invalid track details response")
+
+    private fun trackIds(ids: String) = FormBody.Builder().add("track-ids", ids).build()
+
+    private suspend fun libraryResult(request: Request, logPath: String? = null) = result(request, "library", logPath)
+        ?: error("Yandex Music returned no library result")
+}
