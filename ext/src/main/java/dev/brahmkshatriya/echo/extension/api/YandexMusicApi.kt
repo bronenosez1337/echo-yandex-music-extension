@@ -4,11 +4,16 @@ import dev.brahmkshatriya.echo.common.helpers.ContinuationCallback.Companion.awa
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
+import dev.brahmkshatriya.echo.extension.mapping.text
 import okhttp3.FormBody
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrl
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okio.ByteString.Companion.toByteString
+import javax.crypto.Mac
+import javax.crypto.spec.SecretKeySpec
 
 internal class YandexMusicApi(private val http: OkHttpClient) {
     private val base = "https://api.music.yandex.net/".toHttpUrl()
@@ -100,8 +105,32 @@ internal class YandexMusicApi(private val http: OkHttpClient) {
         logPath = "/tracks",
     ) as? JsonArray ?: error("Invalid track details response")
 
+    suspend fun lyrics(token: String, trackId: String, format: String): String? {
+        val timestamp = System.currentTimeMillis() / 1000
+        val url = endpoint("tracks", trackId, "lyrics")
+            .addQueryParameter("format", format)
+            .addQueryParameter("timeStamp", timestamp.toString())
+            .addQueryParameter("sign", lyricsSignature(trackId, timestamp))
+            .build()
+        val metadata = result(request(token, url)
+            .header("X-Yandex-Music-Client", "YandexMusicAndroid/24023621").build()) as? JsonObject
+        val downloadUrl = metadata?.text("downloadUrl")?.toHttpUrlOrNull()
+            ?.takeIf { it.isHttps && it.username.isEmpty() && it.password.isEmpty() } ?: return null
+        // The CDN URL is served separately; never send the account token to it.
+        return http.newCall(Request.Builder().url(downloadUrl).build()).await().use { response ->
+            if (response.isSuccessful) response.body.string().takeIf { it.isNotBlank() } else null
+        }
+    }
+
     private fun trackIds(ids: String) = FormBody.Builder().add("track-ids", ids).build()
 
     private suspend fun libraryResult(request: Request, logPath: String? = null) = result(request, "library", logPath)
         ?: error("Yandex Music returned no library result")
+}
+
+// The lyrics endpoint uses the Android protocol signature (unlike get-file-info).
+internal fun lyricsSignature(trackId: String, timestamp: Long): String {
+    val mac = Mac.getInstance("HmacSHA256")
+    mac.init(SecretKeySpec("p93jhgh689SBReK6ghtw62".toByteArray(), mac.algorithm))
+    return mac.doFinal("$trackId$timestamp".toByteArray()).toByteString().base64()
 }

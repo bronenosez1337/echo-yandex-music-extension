@@ -13,7 +13,7 @@ An unofficial extension for [Echo](https://github.com/brahmkshatriya/echo) with 
 
 Sign in to like tracks and browse Liked Tracks; the extension does not require Yandex Plus for either feature. Yandex Music determines content and playback availability. FLAC appears only when the service returns a compatible stream for the track.
 
-A failed like-status check does not prevent the track from loading.
+A failed like-status check does not prevent the track from loading. After signing in, you can see lyrics in the Echo player when Yandex Music provides them for the track.
 
 ## Acknowledgments
 
