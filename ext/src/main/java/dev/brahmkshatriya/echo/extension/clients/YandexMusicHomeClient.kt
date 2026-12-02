@@ -3,7 +3,6 @@ package dev.brahmkshatriya.echo.extension.clients
 import dev.brahmkshatriya.echo.common.clients.HomeFeedClient
 import dev.brahmkshatriya.echo.common.helpers.PagedData
 import dev.brahmkshatriya.echo.common.models.Feed
-import dev.brahmkshatriya.echo.common.models.Radio
 import dev.brahmkshatriya.echo.common.models.Shelf
 import dev.brahmkshatriya.echo.common.models.Tab
 import dev.brahmkshatriya.echo.extension.api.YandexMusicApi
@@ -18,7 +17,7 @@ internal class YandexMusicHomeClient(
     private val api: YandexMusicApi,
     private val session: YandexMusicSession,
     private val queueButtons: Feed.Buttons,
-    private val myWave: Radio,
+    private val wave: YandexMusicWaveScreen,
 ) : HomeFeedClient {
     override suspend fun loadHomeFeed(): Feed<Shelf> = Feed(
         listOf(Tab("for-you", "Для вас"), Tab("chart", "Чарт")),
@@ -43,7 +42,7 @@ internal class YandexMusicHomeClient(
                         list = tracks,
                     )
                 }
-                listOf(Shelf.Item(myWave)) + playlists
+                listOf(wave.entry()) + playlists
             }
         }, if (tab?.id == "chart") queueButtons else Feed.Buttons.EMPTY)
     }

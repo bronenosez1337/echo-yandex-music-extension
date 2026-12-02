@@ -8,39 +8,86 @@ import dev.brahmkshatriya.echo.common.models.Feed
 import dev.brahmkshatriya.echo.common.models.Feed.Companion.toFeed
 import dev.brahmkshatriya.echo.common.models.Radio
 import dev.brahmkshatriya.echo.common.models.Track
-import dev.brahmkshatriya.echo.extension.api.YandexMusicApi
-import dev.brahmkshatriya.echo.extension.mapping.obj
+import dev.brahmkshatriya.echo.extension.api.YandexMusicRadioApi
+import dev.brahmkshatriya.echo.extension.mapping.radioTracks
 import dev.brahmkshatriya.echo.extension.mapping.text
-import dev.brahmkshatriya.echo.extension.mapping.toSearchTrack
-import kotlinx.serialization.json.JsonArray
-import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
 
 internal class YandexMusicRadioClient(
-    private val api: YandexMusicApi,
+    private val api: YandexMusicRadioApi,
     private val session: YandexMusicSession,
 ) : RadioClient {
-    val myWave = Radio(id = "user:onyourwave", title = "Моя волна", isShareable = false)
-
     override suspend fun radio(item: EchoMediaItem, context: EchoMediaItem?): Radio {
+        if (item is Radio) return item
         require(item is Track) { "Only tracks support starting a station" }
+        // Echo restarts auto-radio at the end of the loaded queue. Resume only our own station.
+        val saved = item.extras[RESUME]?.let { decodeResume(it) }
+        if (context is Radio && saved != null && saved.seeds == radioSeeds(context) &&
+            saved.accountEpoch == session.accountEpoch) {
+            return context.copy(extras = context.extras + (RESUME to Json.encodeToString(saved)))
+        }
         return Radio(
-            id = "track:${item.id}", title = "Радио: ${item.title}", cover = item.cover,
+            id = "track:${item.id.substringBefore(':')}", title = "Радио: ${item.title}", cover = item.cover,
             isShareable = false,
         )
     }
 
     override suspend fun loadRadio(radio: Radio): Radio = radio
 
-    override suspend fun loadTracks(radio: Radio): Feed<Track> = PagedData.Continuous<Track> { queue ->
+    override suspend fun loadTracks(radio: Radio): Feed<Track> {
         val token = session.playbackToken()
-        val result = api.radio(token, radio.id, queue)
-        val seed = radio.id.takeIf { it.startsWith("track:") }?.removePrefix("track:")
-        val tracks = (result["sequence"] as? JsonArray).orEmpty()
-            .mapNotNull { (it as? JsonObject)?.obj("track") }
-            .filter { it.text("available") != "false" }
-            .mapNotNull { it.toSearchTrack(session.canLikeTracks) }
-            .filter { it.id != seed && it.id != queue }
-            .distinctBy { it.id }
-        Page(tracks, tracks.lastOrNull()?.id)
-    }.toFeed()
+        val seeds = radioSeeds(radio)
+        val accountEpoch = session.accountEpoch
+        val resume = radio.extras[RESUME]?.let { decodeResume(it) }
+            ?.takeIf { it.seeds == seeds && it.accountEpoch == accountEpoch }
+        val seedTrack = radio.id.takeIf { it.startsWith("track:") }?.substringAfter(':')?.substringBefore(':')
+        return PagedData.Continuous<Track> { continuation ->
+            check(session.accountEpoch == accountEpoch && session.token == token) { "Restart the station after changing accounts" }
+            val cursor = continuation?.let { Json.decodeFromString<RadioCursor>(it) } ?: resume?.cursor
+            val pageNumber = if (continuation == null) 1 else checkNotNull(cursor).pageNumber + 1
+            var queue = cursor?.queue.orEmpty()
+            var result = if (cursor == null) api.start(token, seeds) else api.next(token, cursor.sessionId, queue)
+            val sessionId = cursor?.sessionId ?: result.text("radioSessionId")?.takeIf { it.isNotBlank() }
+                ?: error("Yandex Music returned no radio session")
+            // Some batches contain only the seed, duplicates or unavailable tracks.
+            repeat(3) { attempt ->
+                val seen = queue.mapTo(mutableSetOf()) { it.substringBefore(':') }
+                seedTrack?.let { seen.add(it) }
+                val batch = result.radioTracks(session.canLikeTracks)
+                val tracks = batch.filter { seen.add(it.id.substringBefore(':')) }
+                // Rotor accepts track IDs in queue, not batch IDs. Bound the history kept in a cursor.
+                queue = (queue + batch.map { it.id }).distinct().takeLast(100)
+                if (tracks.isNotEmpty()) {
+                    val next = RadioCursor(sessionId, queue, pageNumber)
+                    val resumeKey = Json.encodeToString(RadioResume(seeds, accountEpoch, next))
+                    // Echo calls loadAll() in the background when a radio card is tapped.
+                    // Expose a finite window; its auto-radio callback can resume the same session.
+                    return@Continuous Page(
+                        tracks.map { it.copy(extras = it.extras + (RESUME to resumeKey)) },
+                        Json.encodeToString(next).takeIf { pageNumber < MAX_PAGES },
+                    )
+                }
+                if (attempt < 2) result = api.next(token, sessionId, queue)
+            }
+            Page(emptyList(), null)
+        }.toFeed(Feed.Buttons.EMPTY)
+    }
+
+    private fun decodeResume(value: String): RadioResume? = try {
+        Json.decodeFromString<RadioResume>(value)
+    } catch (_: kotlinx.serialization.SerializationException) {
+        null
+    }
+
+    @Serializable
+    private data class RadioCursor(val sessionId: String, val queue: List<String>, val pageNumber: Int)
+
+    @Serializable
+    private data class RadioResume(val seeds: List<String>, val accountEpoch: String, val cursor: RadioCursor)
+
+    private companion object {
+        const val RESUME = "yandex.radio.resume"
+        const val MAX_PAGES = 3
+    }
 }

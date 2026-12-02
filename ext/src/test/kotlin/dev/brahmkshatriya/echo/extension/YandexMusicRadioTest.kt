@@ -1,0 +1,137 @@
+package dev.brahmkshatriya.echo.extension
+
+import dev.brahmkshatriya.echo.common.models.Feed.Companion.pagedDataOfFirst
+import dev.brahmkshatriya.echo.common.models.Radio
+import dev.brahmkshatriya.echo.common.models.Shelf
+import dev.brahmkshatriya.echo.common.models.Track
+import dev.brahmkshatriya.echo.common.models.User
+import dev.brahmkshatriya.echo.extension.api.YandexMusicRadioApi
+import dev.brahmkshatriya.echo.extension.clients.YandexMusicRadioClient
+import dev.brahmkshatriya.echo.extension.clients.YandexMusicSession
+import dev.brahmkshatriya.echo.extension.clients.YandexMusicWaveScreen
+import dev.brahmkshatriya.echo.extension.clients.radioSeeds
+import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.Json
+import okhttp3.OkHttpClient
+import okhttp3.Protocol
+import okhttp3.Request
+import okhttp3.Response
+import okhttp3.ResponseBody.Companion.toResponseBody
+import okio.Buffer
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Test
+
+class YandexMusicRadioTest {
+    private val session = YandexMusicSession().apply {
+        user = User("1", "Test", extras = mapOf(YandexMusicSession.TOKEN to "test"))
+    }
+
+    @Test(timeout = 10000)
+    fun combinesWaveChoicesAndKeepsRecommendedStationsIndependent() = runBlocking {
+        val api = radioApi { request ->
+            when (request.url.encodedPath) {
+                "/rotor/wave/settings" -> {
+                    assertEquals("user:onyourwave", request.url.queryParameter("seeds"))
+                    """{"blocks":[{"type":"activity","items":[{"id":{"type":"context","tag":"work"},"name":"Work"}]}],
+                    "settingRestrictions":{"language":{"possibleValues":[{"name":"Russian","serializedSeed":"settingLanguage:russian"}]}}}"""
+                }
+                "/rotor/stations/dashboard" -> """{"stations":[{"station":{"id":{"type":"genre","tag":"rock"},"name":"Rock"}}]}"""
+                else -> error("Unexpected request")
+            }
+        }
+        val root = YandexMusicWaveScreen(api, session).entry() as Shelf.Category
+        val rootFeed = checkNotNull(root.feed)
+        assertEquals(emptyList<Any>(), rootFeed.tabs)
+        val overview = rootFeed.pagedDataOfFirst().loadAll()
+        val activities = overview.openWaveRow("Занятие")
+        assertEquals("Выбрано", activities.filterIsInstance<Shelf.Category>().single { it.title == "✓ Без занятия" }.subtitle)
+        val work = activities.openWaveRow("Work")
+        assertEquals("Work", work.filterIsInstance<Shelf.Category>().single { it.title == "Занятие" }.subtitle)
+        val combined = work.openWaveRow("Язык").openWaveRow("Russian")
+        assertEquals("Russian", combined.filterIsInstance<Shelf.Category>().single { it.title == "Язык" }.subtitle)
+        assertEquals("Выбрано", combined.openWaveRow("Язык").filterIsInstance<Shelf.Category>()
+            .single { it.title == "✓ Russian" }.subtitle)
+        val play = combined.first() as Shelf.Item
+        assertEquals(listOf("user:onyourwave", "context:work", "settingLanguage:russian"), radioSeeds(play.media as Radio))
+        val stations = combined.filterIsInstance<Shelf.Lists.Items>().single()
+        assertEquals(listOf("genre:rock"), radioSeeds(stations.list.single() as Radio))
+        val reset = combined.openWaveRow("Сбросить настройки")
+        assertEquals(listOf("user:onyourwave"), radioSeeds((reset.first() as Shelf.Item).media as Radio))
+    }
+
+    private suspend fun List<Shelf>.openWaveRow(title: String): List<Shelf> =
+        checkNotNull(filterIsInstance<Shelf.Category>().single { it.title == title }.feed).pagedDataOfFirst().loadAll()
+
+    @Test(timeout = 10000)
+    fun paginatesSameSessionAndSkipsSeedDuplicatesAndUnavailableTracks() = runBlocking {
+        val requests = mutableListOf<String>()
+        val api = radioApi { request ->
+            assertEquals("POST", request.method)
+            val body = Buffer().also { request.body!!.writeTo(it) }.readUtf8()
+            val path = request.url.encodedPath.also { requests += it }
+            if (path == "/rotor/session/new") {
+                assertEquals(Json.parseToJsonElement("""{"seeds":["track:1"],"includeTracksInResponse":true,"interactive":true}"""),
+                    Json.parseToJsonElement(body))
+                """{"radioSessionId":"session-test","sequence":[{"track":{"id":"1","title":"Seed"}},
+                    {"track":{"id":"2","title":"First"}},{"track":{"id":"3","title":"Unavailable","available":false}}]}"""
+            } else {
+                assertEquals("/rotor/session/session-test/tracks", path)
+                assertEquals(Json.parseToJsonElement("""{"queue":["1","2"]}"""), Json.parseToJsonElement(body))
+                """{"sequence":[{"track":{"id":"2","title":"Duplicate"}},{"track":{"id":"4","title":"Next"}}]}"""
+            }
+        }
+        val client = YandexMusicRadioClient(api, session)
+        val page = client.loadTracks(client.radio(Track("1:9", "Seed"), null)).pagedDataOfFirst()
+        val first = page.loadPage(null)
+        assertEquals(listOf("2"), first.data.map { it.id })
+        val next = page.loadPage(checkNotNull(first.continuation))
+        assertEquals(listOf("4"), next.data.map { it.id })
+        assertNotNull(next.continuation)
+        assertEquals(listOf("/rotor/session/new", "/rotor/session/session-test/tracks"), requests)
+    }
+
+    @Test(timeout = 10000)
+    fun endsBulkLoadingAndResumesWaveWithSameSession() = runBlocking {
+        var starts = 0
+        var trackId = 0
+        val api = radioApi { request ->
+            val track = """{"track":{"id":"${++trackId}","title":"Track"}}"""
+            when (request.url.encodedPath) {
+                "/rotor/session/new" -> {
+                    starts++
+                    """{"radioSessionId":"session-test","sequence":[$track]}"""
+                }
+                "/rotor/session/session-test/tracks" -> """{"sequence":[$track]}"""
+                else -> error("Unexpected request")
+            }
+        }
+        val client = YandexMusicRadioClient(api, session)
+        val wave = Radio("user:onyourwave", "My Wave", extras = mapOf("wave.language" to "settingLanguage:russian"))
+        val firstTracks = client.loadTracks(wave).pagedDataOfFirst().loadAll()
+        assertEquals(listOf("1", "2", "3"), firstTracks.map { it.id })
+        val resumed = client.radio(firstTracks.last(), wave)
+        assertEquals(radioSeeds(wave), radioSeeds(resumed))
+        assertEquals(listOf("4"), client.loadTracks(resumed).pagedDataOfFirst().loadPage(null).data.map { it.id })
+        assertEquals(1, starts)
+        session.user = null
+        assertNull(client.radio(firstTracks.last(), wave).extras["yandex.radio.resume"])
+    }
+
+    private fun radioApi(result: (Request) -> String) = YandexMusicRadioApi(OkHttpClient.Builder()
+        .addInterceptor { chain ->
+            val request = chain.request()
+            assertEquals("OAuth test", request.header("Authorization"))
+            assertNotNull(request.header("X-Yandex-Music-Client"))
+            val body = try {
+                result(request)
+            } catch (e: AssertionError) {
+                throw java.io.IOException("Unexpected radio request", e)
+            } catch (e: IllegalStateException) {
+                throw java.io.IOException("Unexpected radio request", e)
+            }
+            Response.Builder().request(request).protocol(Protocol.HTTP_1_1).code(200).message("Test")
+                .body("""{"result":$body}""".toResponseBody()).build()
+        }.build())
+}

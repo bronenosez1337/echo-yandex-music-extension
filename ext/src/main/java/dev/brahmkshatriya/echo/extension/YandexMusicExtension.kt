@@ -28,6 +28,7 @@ import dev.brahmkshatriya.echo.extension.clients.YandexMusicRadioClient
 import dev.brahmkshatriya.echo.extension.clients.YandexMusicSearchClient
 import dev.brahmkshatriya.echo.extension.clients.YandexMusicSession
 import dev.brahmkshatriya.echo.extension.clients.YandexMusicTrackClient
+import dev.brahmkshatriya.echo.extension.clients.YandexMusicWaveScreen
 import okhttp3.OkHttpClient
 
 class YandexMusicExtension private constructor(clients: Clients) :
@@ -57,8 +58,9 @@ class YandexMusicExtension private constructor(clients: Clients) :
         // Echo uses this flag to enqueue adjacent loaded tracks when a track is tapped.
         private val queueButtons = Feed.Buttons.EMPTY.copy(showPlayAndShuffle = true)
 
-        val radio = YandexMusicRadioClient(api, session)
-        val home = YandexMusicHomeClient(api, session, queueButtons, radio.myWave)
+        val radio = YandexMusicRadioClient(api.rotor, session)
+        private val wave = YandexMusicWaveScreen(api.rotor, session)
+        val home = YandexMusicHomeClient(api, session, queueButtons, wave)
         val playlist = YandexMusicPlaylistClient(api, session, queueButtons, home::homeResult)
         val album = YandexMusicAlbumClient(api, session, queueButtons)
         val artist = YandexMusicArtistClient(api, session, queueButtons)

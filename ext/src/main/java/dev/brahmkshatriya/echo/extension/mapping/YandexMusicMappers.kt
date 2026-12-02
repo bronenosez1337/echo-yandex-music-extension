@@ -40,7 +40,7 @@ internal fun JsonObject.toSearchPlaylist(fallbackUid: String? = null): Playlist?
 private fun JsonObject.searchArtists() = (get("artists") as? JsonArray).orEmpty()
     .mapNotNull { (it as? JsonObject)?.toSearchArtist() }
 
-private fun image(uri: String?) = uri?.takeIf { it.isNotBlank() }?.replace("%%", "400x400")
+internal fun image(uri: String?) = uri?.takeIf { it.isNotBlank() }?.replace("%%", "400x400")
     ?.let { if ("://" in it) it else "https://${it.removePrefix("//")}" }
     ?.toHttpUrlOrNull()?.takeIf { it.isHttps }?.toString()?.toImageHolder()
 

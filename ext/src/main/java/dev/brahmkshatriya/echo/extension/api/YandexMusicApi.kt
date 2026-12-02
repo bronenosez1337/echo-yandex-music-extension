@@ -16,6 +16,8 @@ import javax.crypto.Mac
 import javax.crypto.spec.SecretKeySpec
 
 internal class YandexMusicApi(private val http: OkHttpClient) {
+    val rotor = YandexMusicRadioApi(http)
+
     private val base = "https://api.music.yandex.net/".toHttpUrl()
 
     private fun endpoint(vararg segments: String) = base.newBuilder().apply {
@@ -51,12 +53,6 @@ internal class YandexMusicApi(private val http: OkHttpClient) {
 
     suspend fun home(token: String, path: String) =
         getObject(token, base.newBuilder().addPathSegments(path).build(), "home feed")
-
-    suspend fun radio(token: String, station: String, queue: String?) = getObject(
-        token, endpoint("rotor", "station", station, "tracks").apply {
-            if (queue != null) addQueryParameter("queue", queue)
-        }.build(), "radio",
-    )
 
     suspend fun search(token: String, text: String, type: String, page: Int) = getObject(
         token, endpoint("search").addQueryParameter("text", text).addQueryParameter("type", type)
