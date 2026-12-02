@@ -1,0 +1,87 @@
+package dev.brahmkshatriya.echo.extension.clients
+
+import dev.brahmkshatriya.echo.common.clients.QuickSearchClient
+import dev.brahmkshatriya.echo.common.helpers.Page
+import dev.brahmkshatriya.echo.common.helpers.PagedData
+import dev.brahmkshatriya.echo.common.models.Feed
+import dev.brahmkshatriya.echo.common.models.Feed.Companion.toFeed
+import dev.brahmkshatriya.echo.common.models.QuickSearchItem
+import dev.brahmkshatriya.echo.common.models.Shelf
+import dev.brahmkshatriya.echo.common.models.Tab
+import dev.brahmkshatriya.echo.extension.api.YandexMusicApi
+import dev.brahmkshatriya.echo.extension.mapping.obj
+import dev.brahmkshatriya.echo.extension.mapping.text
+import dev.brahmkshatriya.echo.extension.mapping.toQuickSearchItems
+import dev.brahmkshatriya.echo.extension.mapping.toSearchAlbum
+import dev.brahmkshatriya.echo.extension.mapping.toSearchArtist
+import dev.brahmkshatriya.echo.extension.mapping.toSearchPlaylist
+import dev.brahmkshatriya.echo.extension.mapping.toSearchTrack
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+
+internal class YandexMusicSearchClient(
+    private val api: YandexMusicApi,
+    private val session: YandexMusicSession,
+    private val queueButtons: Feed.Buttons,
+) : QuickSearchClient {
+    override suspend fun quickSearch(query: String): List<QuickSearchItem> {
+        val part = query.trim()
+        if (part.isEmpty()) return emptyList()
+        val token = session.token ?: return emptyList()
+        return try {
+            api.suggestions(token, part).toQuickSearchItems()
+        } catch (_: java.io.IOException) {
+            emptyList()
+        } catch (_: kotlinx.serialization.SerializationException) {
+            emptyList()
+        }
+    }
+
+    override suspend fun deleteQuickSearch(item: QuickSearchItem) = Unit
+
+    override suspend fun loadSearchFeed(query: String): Feed<Shelf> {
+        val text = query.trim()
+        if (text.isEmpty()) return emptyList<Shelf>().toFeed(Feed.Buttons.EMPTY)
+
+        return Feed(SearchType.entries.map { Tab(it.apiType, it.label) }) { tab ->
+            val type = SearchType.entries.firstOrNull { it.apiType == tab?.id } ?: SearchType.TRACK
+            Feed.Data(searchPages(text, type), if (type == SearchType.TRACK) queueButtons else Feed.Buttons.EMPTY)
+        }
+    }
+
+    private fun searchPages(text: String, type: SearchType) =
+        PagedData.Continuous<Shelf> { continuation ->
+            val page = continuation?.toInt() ?: 0
+            val token = session.token
+                ?: error("Sign in to Yandex Music to search")
+            val result = api.search(token, text, type.apiType, page)
+            val section = result.obj(type.section)
+            val rows = (section?.get("results") as? JsonArray).orEmpty()
+            val items = rows.mapNotNull { row ->
+                val item = row as? JsonObject ?: return@mapNotNull null
+                val media = when (type) {
+                    SearchType.TRACK -> item.toSearchTrack(session.canLikeTracks)
+                    SearchType.ARTIST -> item.toSearchArtist()
+                    SearchType.ALBUM -> item.toSearchAlbum()
+                    SearchType.PLAYLIST -> item.toSearchPlaylist()
+                }
+                media?.let { Shelf.Item(it) }
+            }
+            val pager = section?.obj("pager")
+            val total = section?.text("total")?.toLongOrNull() ?: pager?.text("total")?.toLongOrNull() ?: 0
+            val perPage = (section?.text("perPage")?.toLongOrNull()
+                ?: pager?.text("perPage")?.toLongOrNull()
+                ?: result.text("perPage")?.toLongOrNull())?.takeIf { it > 0 } ?: rows.size.toLong()
+            val next = if (rows.isNotEmpty() && (page + 1L) * perPage < total) {
+                (page + 1).toString()
+            } else null
+            Page(items, next)
+        }
+
+    private enum class SearchType(val apiType: String, val section: String, val label: String) {
+        TRACK("track", "tracks", "Tracks"),
+        ARTIST("artist", "artists", "Artists"),
+        ALBUM("album", "albums", "Albums"),
+        PLAYLIST("playlist", "playlists", "Playlists"),
+    }
+}
