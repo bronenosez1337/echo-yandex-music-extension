@@ -42,7 +42,7 @@ internal class YandexMusicHomeClient(
                         list = tracks,
                     )
                 }
-                listOf(wave.entry()) + playlists
+                wave.homeCards() + playlists
             }
         }, if (tab?.id == "chart") queueButtons else Feed.Buttons.EMPTY)
     }

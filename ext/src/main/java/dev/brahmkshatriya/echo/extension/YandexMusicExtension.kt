@@ -12,7 +12,9 @@ import dev.brahmkshatriya.echo.common.clients.PlaylistClient
 import dev.brahmkshatriya.echo.common.clients.QuickSearchClient
 import dev.brahmkshatriya.echo.common.clients.RadioClient
 import dev.brahmkshatriya.echo.common.clients.TrackClient
+import dev.brahmkshatriya.echo.common.clients.TrackerClient
 import dev.brahmkshatriya.echo.common.models.Feed
+import dev.brahmkshatriya.echo.common.models.TrackDetails
 import dev.brahmkshatriya.echo.common.settings.Setting
 import dev.brahmkshatriya.echo.common.settings.Settings
 import dev.brahmkshatriya.echo.extension.api.YandexMusicApi
@@ -25,13 +27,14 @@ import dev.brahmkshatriya.echo.extension.clients.YandexMusicLyricsClient
 import dev.brahmkshatriya.echo.extension.clients.YandexMusicLoginClient
 import dev.brahmkshatriya.echo.extension.clients.YandexMusicPlaylistClient
 import dev.brahmkshatriya.echo.extension.clients.YandexMusicRadioClient
+import dev.brahmkshatriya.echo.extension.clients.YandexMusicRadioFeedbackClient
 import dev.brahmkshatriya.echo.extension.clients.YandexMusicSearchClient
 import dev.brahmkshatriya.echo.extension.clients.YandexMusicSession
 import dev.brahmkshatriya.echo.extension.clients.YandexMusicTrackClient
 import dev.brahmkshatriya.echo.extension.clients.YandexMusicWaveScreen
 import okhttp3.OkHttpClient
 
-class YandexMusicExtension private constructor(clients: Clients) :
+class YandexMusicExtension private constructor(private val clients: Clients) :
     ExtensionClient,
     AlbumClient by clients.album,
     ArtistClient by clients.artist,
@@ -43,12 +46,18 @@ class YandexMusicExtension private constructor(clients: Clients) :
     PlaylistClient by clients.playlist,
     QuickSearchClient by clients.search,
     RadioClient by clients.radio,
-    TrackClient by clients.track {
+    TrackClient by clients.track,
+    TrackerClient {
 
     constructor() : this(Clients())
 
     override suspend fun getSettingItems(): List<Setting> = emptyList()
     override fun setSettings(settings: Settings) = Unit
+
+    override suspend fun onTrackChanged(details: TrackDetails?) = clients.radioFeedback.onTrackChanged(details)
+
+    override suspend fun onPlayingStateChanged(details: TrackDetails?, isPlaying: Boolean) =
+        clients.radioFeedback.onPlayingStateChanged(details, isPlaying)
 
     private class Clients {
         private val http = OkHttpClient.Builder().followRedirects(false).build()
@@ -59,6 +68,7 @@ class YandexMusicExtension private constructor(clients: Clients) :
         private val queueButtons = Feed.Buttons.EMPTY.copy(showPlayAndShuffle = true)
 
         val radio = YandexMusicRadioClient(api.rotor, session)
+        val radioFeedback = YandexMusicRadioFeedbackClient(api.rotor, session)
         private val wave = YandexMusicWaveScreen(api.rotor, session)
         val home = YandexMusicHomeClient(api, session, queueButtons, wave)
         val playlist = YandexMusicPlaylistClient(api, session, queueButtons, home::homeResult)

@@ -29,7 +29,17 @@ internal class YandexMusicWaveScreen(
     private val api: YandexMusicRadioApi,
     private val session: YandexMusicSession,
 ) {
-    fun entry(): Shelf = Shelf.Category("my-wave", "Моя волна", feed = Screen().overview(emptyMap()))
+    fun homeCards(): List<Shelf> = listOf(
+        Shelf.Item(waveRadio(emptyMap(), title = "Моя волна", defaultSubtitle = "Играть без фильтров")),
+        Shelf.Category(
+            id = "my-wave-settings",
+            title = "Настройки волны",
+            subtitle = "Занятие, настроение, язык",
+            image = WaveArtwork.settings,
+            backgroundColor = "#A365EF",
+            feed = Screen().overview(emptyMap()),
+        ),
+    )
 
     private data class Choice(val title: String, val seed: String)
 
@@ -43,7 +53,7 @@ internal class YandexMusicWaveScreen(
         fun overview(selected: Map<String, Choice>): Feed<Shelf> = feed {
             val recommended = optionalRadioData { stations.loadAll() }
             buildList {
-                add(playCard(selected))
+                add(Shelf.Item(waveRadio(selected, title = "Запустить Мою волну")))
                 for (filter in WaveFilter.entries) {
                     add(Shelf.Category(
                         id = "wave-filter:${filter.key}:${selectionId(selected)}",
@@ -104,13 +114,16 @@ internal class YandexMusicWaveScreen(
         null
     }
 
-    private fun playCard(selected: Map<String, Choice>): Shelf = Shelf.Item(Radio(
+    private fun waveRadio(
+        selected: Map<String, Choice>, title: String, defaultSubtitle: String? = null,
+    ) = Radio(
         id = WAVE,
-        title = "Запустить Мою волну",
-        subtitle = selected.values.joinToString(" · ") { it.title }.ifEmpty { null },
+        title = title,
+        cover = WaveArtwork.play,
+        subtitle = selected.values.joinToString(" · ") { it.title }.ifEmpty { defaultSubtitle },
         extras = selected.map { (key, value) -> "wave.$key" to value.seed }.toMap(),
         isShareable = false,
-    ))
+    )
 
     private fun choices(settings: JsonObject, filter: WaveFilter): List<Choice> = if (filter == WaveFilter.ACTIVITY) {
         settings.objects("blocks").flatMap { it.objects("items") }.mapNotNull { station ->

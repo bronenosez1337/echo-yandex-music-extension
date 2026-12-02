@@ -61,10 +61,11 @@ internal class YandexMusicRadioClient(
                 if (tracks.isNotEmpty()) {
                     val next = RadioCursor(sessionId, queue, pageNumber)
                     val resumeKey = Json.encodeToString(RadioResume(seeds, accountEpoch, next))
+                    val feedbackKey = Json.encodeToString(RotorPlaybackRef(sessionId, accountEpoch, result.text("batchId")))
                     // Echo calls loadAll() in the background when a radio card is tapped.
                     // Expose a finite window; its auto-radio callback can resume the same session.
                     return@Continuous Page(
-                        tracks.map { it.copy(extras = it.extras + (RESUME to resumeKey)) },
+                        tracks.map { it.copy(extras = it.extras + (RESUME to resumeKey) + (ROTOR_PLAYBACK_REF to feedbackKey)) },
                         Json.encodeToString(next).takeIf { pageNumber < MAX_PAGES },
                     )
                 }

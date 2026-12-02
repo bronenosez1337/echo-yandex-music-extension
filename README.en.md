@@ -11,7 +11,7 @@ An unofficial extension for [Echo](https://github.com/brahmkshatriya/echo) with 
 
 ## My Wave
 
-Open My Wave under For You. Start the default Wave, choose an activity, mood, language, and track variety, or play a recommended station. The main screen shows the current options and a reset control. A checkmark indicates the current choice in each list. These apply to a new Wave, not the current queue.
+Tap **My Wave** under For You to start the default Wave immediately. Open **Wave Settings** to choose an activity, mood, language, or track variety, or to play a recommended station. Checkmarks show the selected options, and you can reset them. Changes apply to a new Wave, not the current queue. During radio playback, the extension sends listening events to Yandex Music for recommendations.
 
 ## Availability
 

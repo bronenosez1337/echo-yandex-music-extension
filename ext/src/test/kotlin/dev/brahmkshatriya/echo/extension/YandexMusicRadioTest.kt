@@ -41,7 +41,15 @@ class YandexMusicRadioTest {
                 else -> error("Unexpected request")
             }
         }
-        val root = YandexMusicWaveScreen(api, session).entry() as Shelf.Category
+        val (playCard, settingsCard) = YandexMusicWaveScreen(api, session).homeCards()
+        val defaultWave = (playCard as Shelf.Item).media as Radio
+        assertEquals("Моя волна", defaultWave.title)
+        assertEquals(listOf("user:onyourwave"), radioSeeds(defaultWave))
+        assertNotNull(defaultWave.cover)
+        val root = settingsCard as Shelf.Category
+        assertEquals("Настройки волны", root.title)
+        assertNotNull(root.image)
+        assertNotNull(root.backgroundColor)
         val rootFeed = checkNotNull(root.feed)
         assertEquals(emptyList<Any>(), rootFeed.tabs)
         val overview = rootFeed.pagedDataOfFirst().loadAll()
