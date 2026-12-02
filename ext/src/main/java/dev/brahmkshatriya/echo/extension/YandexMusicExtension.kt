@@ -52,7 +52,6 @@ class YandexMusicExtension : ExtensionClient, LoginClient.CustomInput, QuickSear
     override suspend fun isItemLiked(item: EchoMediaItem): Boolean {
         if (item !is Track || !item.isLikeable) return false
         val user = currentUser ?: return false
-        if (hasPlus(user) == false) return false
         // Echo can query this while loading media. A failed read must not block playback.
         val rows = try {
             api.likedTracks(user.extras[TOKEN]?.takeIf { it.isNotBlank() } ?: return false, user.id)
@@ -190,7 +189,7 @@ class YandexMusicExtension : ExtensionClient, LoginClient.CustomInput, QuickSear
         val volumes = albumData(album.id)["volumes"] as? JsonArray
             ?: error("Yandex Music returned no album track list")
         volumes.flatMap { disc ->
-            (disc as? JsonArray).orEmpty().mapNotNull { (it as? JsonObject)?.toSearchTrack() }
+            (disc as? JsonArray).orEmpty().mapNotNull { (it as? JsonObject)?.toSearchTrack(album) }
         }
     }.toFeed(queueButtons)
 
@@ -329,7 +328,7 @@ class YandexMusicExtension : ExtensionClient, LoginClient.CustomInput, QuickSear
         val streams = playback.qualities(playbackToken(), track.id)
         check(streams.isNotEmpty()) { "No full-length streams available for this track" }
         return track.copy(isPlayable = Track.Playable.Yes, streamables = streams,
-            isLikeable = currentUser?.let { hasPlus(it) != false } ?: false)
+            isLikeable = !currentUser?.extras?.get(TOKEN).isNullOrBlank())
     }
 
     override suspend fun loadStreamableMedia(
@@ -443,7 +442,7 @@ class YandexMusicExtension : ExtensionClient, LoginClient.CustomInput, QuickSear
 
     private fun JsonObject.obj(key: String) = get(key) as? JsonObject
 
-    private suspend fun JsonObject.toSearchTrack(): Track? {
+    private fun JsonObject.toSearchTrack(albumContext: Album? = null): Track? {
         val id = text("id")?.takeIf { it.isNotBlank() } ?: return null
         val title = text("title")?.takeIf { it.isNotBlank() } ?: return null
         return Track(
@@ -451,13 +450,15 @@ class YandexMusicExtension : ExtensionClient, LoginClient.CustomInput, QuickSear
             title = title,
             cover = image(text("coverUri")),
             artists = searchArtists(),
+            album = albumContext ?: (get("albums") as? JsonArray).orEmpty()
+                .firstNotNullOfOrNull { (it as? JsonObject)?.toSearchAlbum() },
             duration = text("durationMs")?.toLongOrNull(),
             isExplicit = text("explicit") == "true",
             isPlayable = if (text("available") == "false") Track.Playable.No("Track unavailable")
             else Track.Playable.Yes,
             isRadioSupported = true,
             isSaveable = false,
-            isLikeable = currentUser?.let { hasPlus(it) != false } ?: false,
+            isLikeable = !currentUser?.extras?.get(TOKEN).isNullOrBlank(),
             isHideable = false,
             isShareable = false,
         )
@@ -494,25 +495,6 @@ class YandexMusicExtension : ExtensionClient, LoginClient.CustomInput, QuickSear
         val name = account.text("displayName")?.takeIf { it.isNotBlank() }
             ?: account.text("login")?.takeIf { it.isNotBlank() } ?: "Yandex Music"
         return listOf(User(id = id, name = name, extras = mapOf(TOKEN to token)))
-    }
-
-    private class PlusStatus(val user: User, val value: Boolean?, val checkedAt: Long = System.nanoTime())
-    @Volatile private var plusStatus: PlusStatus? = null
-
-    private suspend fun hasPlus(user: User): Boolean? {
-        val token = user.extras[TOKEN]?.takeIf { it.isNotBlank() } ?: return null
-        plusStatus?.takeIf { it.user === user && System.nanoTime() - it.checkedAt < 60_000_000_000L }
-            ?.let { return it.value }
-        val value = try {
-            val flag = api.accountStatus(token)?.obj("plus")?.get("hasPlus") as? JsonPrimitive
-            flag?.takeUnless { it.isString }?.contentOrNull?.toBooleanStrictOrNull()
-        } catch (_: java.io.IOException) {
-            null
-        } catch (_: kotlinx.serialization.SerializationException) {
-            null
-        }
-        plusStatus = PlusStatus(user, value)
-        return value
     }
 
     override fun setLoginUser(user: User?) { currentUser = user }

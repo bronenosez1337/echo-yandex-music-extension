@@ -70,9 +70,6 @@ internal class YandexMusicApi(private val http: OkHttpClient) {
             ?: error("Yandex Music returned no account")
     }
 
-    suspend fun accountStatus(token: String) =
-        result(request(token, endpoint("account", "status").build()).build()) as? JsonObject
-
     suspend fun library(token: String, uid: String, path: String) = libraryResult(
         request(token, endpoint("users", uid).addPathSegments(path).apply {
             if (path == "likes/albums") addQueryParameter("rich", "true")
