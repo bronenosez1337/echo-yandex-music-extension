@@ -4,7 +4,6 @@ import dev.brahmkshatriya.echo.common.clients.QuickSearchClient
 import dev.brahmkshatriya.echo.common.helpers.Page
 import dev.brahmkshatriya.echo.common.helpers.PagedData
 import dev.brahmkshatriya.echo.common.models.Feed
-import dev.brahmkshatriya.echo.common.models.Feed.Companion.toFeed
 import dev.brahmkshatriya.echo.common.models.QuickSearchItem
 import dev.brahmkshatriya.echo.common.models.Shelf
 import dev.brahmkshatriya.echo.common.models.Tab
@@ -24,6 +23,8 @@ internal class YandexMusicSearchClient(
     private val session: YandexMusicSession,
     private val queueButtons: Feed.Buttons,
 ) : QuickSearchClient {
+    private val browse = YandexMusicSearchBrowse(api, session)
+
     override suspend fun quickSearch(query: String): List<QuickSearchItem> {
         val part = query.trim()
         if (part.isEmpty()) return emptyList()
@@ -41,7 +42,7 @@ internal class YandexMusicSearchClient(
 
     override suspend fun loadSearchFeed(query: String): Feed<Shelf> {
         val text = query.trim()
-        if (text.isEmpty()) return emptyList<Shelf>().toFeed(Feed.Buttons.EMPTY)
+        if (text.isEmpty()) return browse.feed()
 
         return Feed(SearchType.entries.map { Tab(it.apiType, it.label) }) { tab ->
             val type = SearchType.entries.firstOrNull { it.apiType == tab?.id } ?: SearchType.TRACK

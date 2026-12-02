@@ -7,10 +7,9 @@ import dev.brahmkshatriya.echo.common.models.Shelf
 import dev.brahmkshatriya.echo.common.models.Tab
 import dev.brahmkshatriya.echo.extension.api.YandexMusicApi
 import dev.brahmkshatriya.echo.extension.mapping.homeTracks
+import dev.brahmkshatriya.echo.extension.mapping.objects
 import dev.brahmkshatriya.echo.extension.mapping.obj
-import dev.brahmkshatriya.echo.extension.mapping.text
 import dev.brahmkshatriya.echo.extension.mapping.toSearchPlaylist
-import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 
 internal class YandexMusicHomeClient(
@@ -30,19 +29,16 @@ internal class YandexMusicHomeClient(
                 tracks.map { Shelf.Item(it) }
             } else {
                 val result = homeResult("feed")
-                val playlists = (result["generatedPlaylists"] as? JsonArray).orEmpty().mapNotNull { row ->
-                    val playlist = (row as? JsonObject)?.obj("data") ?: return@mapNotNull null
-                    val tracks = playlist.homeTracks(session.canLikeTracks)
-                    val media = playlist.toSearchPlaylist(session.user?.id)
-                    if (media != null) return@mapNotNull Shelf.Item(media.copy(extras = mapOf("generated" to "true")))
-                    if (tracks.isEmpty()) null
-                    else Shelf.Lists.Items(
-                        id = playlist.text("title") ?: tracks.first().id,
-                        title = playlist.text("title") ?: "Подборка",
-                        list = tracks,
-                    )
+                val playlists = result.objects("generatedPlaylists").mapNotNull { row ->
+                    row.obj("data")?.toSearchPlaylist(session.user?.id)
+                        ?.let { it.copy(extras = mapOf("generated" to "true")) }
+                }.distinctBy { it.id }
+                buildList {
+                    addAll(wave.homeCards())
+                    if (playlists.isNotEmpty()) {
+                        add(Shelf.Lists.Items("browse-smart", "Умные плейлисты", playlists))
+                    }
                 }
-                wave.homeCards() + playlists
             }
         }, if (tab?.id == "chart") queueButtons else Feed.Buttons.EMPTY)
     }

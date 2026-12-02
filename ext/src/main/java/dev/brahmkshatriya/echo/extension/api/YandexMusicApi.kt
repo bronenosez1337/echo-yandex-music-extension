@@ -42,6 +42,12 @@ internal class YandexMusicApi(private val http: OkHttpClient) {
     ): JsonObject = result(request(token, url).build(), operation) as? JsonObject
         ?: error("Yandex Music returned no $missing")
 
+    suspend fun albums(token: String, ids: List<String>): JsonArray = result(
+        request(token, endpoint("albums").build())
+            .post(FormBody.Builder().add("album-ids", ids.joinToString(",")).build()).build(),
+        "album details",
+    ) as? JsonArray ?: error("Invalid album details response")
+
     suspend fun artist(token: String, id: String) =
         getObject(token, endpoint("artists", id, "brief-info").build(), "artist")
 
@@ -50,6 +56,28 @@ internal class YandexMusicApi(private val http: OkHttpClient) {
 
     suspend fun playlist(token: String, uid: String, kind: String) =
         getObject(token, endpoint("users", uid, "playlists", kind).build(), "playlist", "playlist")
+
+    suspend fun genres(token: String): JsonArray = result(
+        request(token, endpoint("genres").build()).build(), "genres",
+    ) as? JsonArray ?: error("Invalid genres response")
+
+    suspend fun metatagPage(token: String, id: String, section: String, offset: Int, limit: Int) =
+        getObject(token, endpoint("metatags", id, section).apply {
+            // The artists endpoint requires period despite the OpenAPI annotation.
+            if (section == "artists") addQueryParameter("period", "week")
+        }
+            .addQueryParameter("offset", offset.toString())
+            .addQueryParameter("limit", limit.toString())
+            .build(), "metatag $section")
+
+    suspend fun tags(token: String, id: String) =
+        getObject(token, endpoint("tags", id, "playlist-ids").build(), "tag playlists")
+
+    suspend fun playlists(token: String, ids: List<String>): JsonArray = result(
+        request(token, endpoint("playlists", "list").build())
+            .post(FormBody.Builder().add("playlist-ids", ids.joinToString(",")).build()).build(),
+        "playlist details",
+    ) as? JsonArray ?: error("Invalid playlist details response")
 
     suspend fun home(token: String, path: String) =
         getObject(token, base.newBuilder().addPathSegments(path).build(), "home feed")
