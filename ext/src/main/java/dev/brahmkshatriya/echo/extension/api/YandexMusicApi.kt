@@ -83,7 +83,10 @@ internal class YandexMusicApi(private val http: OkHttpClient) {
     suspend fun likedTracks(token: String, uid: String): JsonArray {
         val result = library(token, uid, "likes/tracks") as? JsonObject
             ?: error("Invalid liked tracks response")
-        return result["tracks"] as? JsonArray ?: error("Missing liked tracks list")
+        // The OpenAPI schema describes TracksList directly, but it can be wrapped in `library`.
+        return result["tracks"] as? JsonArray
+            ?: (result["library"] as? JsonObject)?.get("tracks") as? JsonArray
+            ?: error("Missing liked tracks list in result.tracks or result.library.tracks")
     }
 
     suspend fun setLiked(token: String, uid: String, trackId: String, shouldLike: Boolean) {
