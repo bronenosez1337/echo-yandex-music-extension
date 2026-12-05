@@ -59,11 +59,11 @@ jobs:
           name: ${{ env.VERSION }}
           files: ${{ env.APP_PATH }}
 
-      - name: Delete Old Releases
-        uses: sgpublic/delete-release-action@master
-        with:
-          release-drop: true
-          release-keep-count: 2
-          release-drop-tag: true
+    #  - name: Delete Old Releases
+    #    uses: sgpublic/delete-release-action@master
+    #    with:
+    #      release-drop: true
+    #      release-keep-count: 2
+    #      release-drop-tag: true
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
