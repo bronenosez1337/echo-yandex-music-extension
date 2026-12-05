@@ -66,8 +66,10 @@ class YandexMusicExtension private constructor(private val clients: Clients) :
     override suspend fun getSettingItems(): List<Setting> = listOf(
         SettingSwitch("Альтернативное аудио FckCensor", FckCensor.KEY,
             "Добавляет отдельный аудиосервер GitHub для треков из каталога FckCensor", false),
+        SettingSwitch("Метаданные FckCensor", FckCensor.METADATA_KEY, "Названия, обложки и исполнители из каталога v2", false),
     )
     override fun setSettings(settings: Settings) {
+        clients.fckCensor.metadataEnabled = { settings.getBoolean(FckCensor.METADATA_KEY) == true }
         clients.fckCensor.enabled = { settings.getBoolean(FckCensor.KEY) == true }
     }
 
@@ -84,20 +86,20 @@ class YandexMusicExtension private constructor(private val clients: Clients) :
         // Echo uses this flag to enqueue adjacent loaded tracks when a track is tapped.
         private val queueButtons = Feed.Buttons.EMPTY.copy(showPlayAndShuffle = true)
 
+        val fckCensor = FckCensor()
         val radio = YandexMusicRadioClient(api.rotor, session)
         val radioFeedback = YandexMusicRadioFeedbackClient(api.rotor, session)
         private val wave = YandexMusicWaveScreen(api.rotor, session)
         val home = YandexMusicHomeClient(api, session, queueButtons, wave)
         val playlist = YandexMusicPlaylistClient(api, session, queueButtons, home::homeResult)
-        val album = YandexMusicAlbumClient(api, session, queueButtons)
-        val artist = YandexMusicArtistClient(api, session, queueButtons)
+        val album = YandexMusicAlbumClient(api, session, queueButtons, fckCensor)
+        val artist = YandexMusicArtistClient(api, session, queueButtons, fckCensor)
         val library = YandexMusicLibraryClient(api, session, queueButtons)
         val save = YandexMusicSaveClient(api, session)
         val like = YandexMusicLikeClient(api, session)
         val login = YandexMusicLoginClient(api, session, YandexMusicDeviceAuth(http))
         val lyrics = YandexMusicLyricsClient(api, session)
-        val search = YandexMusicSearchClient(api, session, queueButtons)
-        val fckCensor = FckCensor()
+        val search = YandexMusicSearchClient(api, session, queueButtons, fckCensor)
         val track = YandexMusicTrackClient(session, YandexMusicPlayback(http), fckCensor)
     }
 }

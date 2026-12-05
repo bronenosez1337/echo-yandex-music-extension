@@ -22,18 +22,19 @@ internal class YandexMusicArtistClient(
     private val api: YandexMusicApi,
     private val session: YandexMusicSession,
     private val queueButtons: Feed.Buttons,
+    private val fckCensor: dev.brahmkshatriya.echo.extension.FckCensor,
 ) : ArtistClient {
     override suspend fun loadArtist(artist: Artist): Artist {
         val data = artistBriefInfo(artist.id).obj("artist")
             ?: error("Yandex Music returned no artist details")
         val loaded = data.toSearchArtist() ?: artist
-        return loaded.copy(
+        return fckCensor.metadata().artist(loaded.copy(
             id = artist.id,
             cover = loaded.cover ?: artist.cover,
             background = loaded.background ?: artist.background,
             bio = data.obj("description")?.text("text") ?: artist.bio,
             extras = artist.extras,
-        ).also {
+        )).also {
             println("YandexArtistFollow: loadArtist isFollowable=${it.isFollowable} hasBio=${!it.bio.isNullOrBlank()}")
         }
     }

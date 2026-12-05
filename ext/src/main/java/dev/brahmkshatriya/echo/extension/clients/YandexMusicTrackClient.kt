@@ -29,7 +29,7 @@ internal class YandexMusicTrackClient(
         }
         val streams = listOfNotNull(alternative?.takeIf { fckCensor.enabled() }) + originals
         check(streams.isNotEmpty()) { "No full-length streams available for this track" }
-        return track.copy(isPlayable = Track.Playable.Yes, streamables = streams,
+        return fckCensor.metadata().track(track).copy(isPlayable = Track.Playable.Yes, streamables = streams,
             isLikeable = session.canLikeTracks)
     }
 

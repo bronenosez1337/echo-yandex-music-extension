@@ -22,29 +22,33 @@ internal class FckCensor(
     private val now: () -> Long = { System.nanoTime() / 1_000_000 },
 ) {
     @Volatile var enabled: () -> Boolean = { false }
+    @Volatile var metadataEnabled: () -> Boolean = { false }
     private val audio = client.newBuilder().followRedirects(false).followSslRedirects(false).build()
     private val index = audio.newBuilder().callTimeout(2, TimeUnit.SECONDS).build()
     private val lock = Mutex()
-    private var tracks = emptyMap<String, HttpUrl>()
+    private var snapshot = FckCatalog()
     private var etag: String? = null
     private var refreshAt: Long? = null
 
-    suspend fun url(trackId: String): HttpUrl? {
-        if (!enabled()) return null
-        return lock.withLock {
-            if (!enabled()) return@withLock null
-            if (refreshAt?.let { now() >= it } != false) {
-                val success = try {
-                    refresh()
-                } catch (_: IOException) {
-                    false
-                } catch (_: SerializationException) {
-                    false
-                }
-                refreshAt = now() + if (success) 3_600_000 else 60_000
+    suspend fun url(trackId: String): HttpUrl? =
+        if (enabled()) catalog().audio[trackId.substringBefore(':')].takeIf { enabled() } else null
+
+    suspend fun metadata(): FckCatalog =
+        if (metadataEnabled()) catalog().takeIf { metadataEnabled() } ?: FckCatalog() else FckCatalog()
+
+    private suspend fun catalog(): FckCatalog = lock.withLock {
+        if (!enabled() && !metadataEnabled()) return@withLock FckCatalog()
+        if (refreshAt?.let { now() >= it } != false) {
+            val success = try {
+                refresh()
+            } catch (_: IOException) {
+                false
+            } catch (_: SerializationException) {
+                false
             }
-            if (enabled()) tracks[trackId.substringBefore(':')] else null
+            refreshAt = now() + if (success) 3_600_000 else 60_000
         }
+        snapshot
     }
 
     private suspend fun refresh(): Boolean = withContext(Dispatchers.IO) {
@@ -56,17 +60,8 @@ internal class FckCensor(
             if (!response.isSuccessful) return@use false
             val body = response.body.source()
             if (body.request(MAX_INDEX_BYTES + 1)) return@use false
-            val entries = (Json.parseToJsonElement(body.readUtf8()) as? JsonObject)
-                ?.get("tracks") as? JsonObject ?: return@use false
-            tracks = buildMap {
-                entries.forEach { (id, value) ->
-                    val url = (value as? JsonPrimitive)?.takeIf { it.isString }
-                        ?.content?.toHttpUrlOrNull()
-                    if (url != null && id.isNotEmpty() && id.all { it in '0'..'9' } && valid(url, id)) {
-                        put(id, url)
-                    }
-                }
-            }
+            val root = Json.parseToJsonElement(body.readUtf8()) as? JsonObject ?: return@use false
+            snapshot = FckCatalog.parse(root) ?: return@use false
             etag = response.header("ETag")
             true
         }
@@ -107,16 +102,12 @@ internal class FckCensor(
         return Streamable.Media.Server(listOf(Streamable.Source.Raw(provider, id)), false)
     }
 
-    private fun valid(url: HttpUrl, id: String): Boolean =
-        url.scheme == "https" && url.host == "raw.githubusercontent.com" && url.port == 443 &&
-            url.username.isEmpty() && url.password.isEmpty() && url.query == null && url.fragment == null &&
-            (url.encodedPath == "/$REPO/main/tracks/$id" || url.encodedPath == "/$REPO/refs/heads/main/tracks/$id")
-
     companion object {
         const val KEY = "fck_censor_enabled"
+        const val METADATA_KEY = "fck_censor_metadata"
         const val PREFIX = "fckcensor:"
         private const val REPO = "Hazzz895/FckCensorData"
-        private const val INDEX_URL = "https://raw.githubusercontent.com/$REPO/main/list.json"
+        private const val INDEX_URL = "https://raw.githubusercontent.com/$REPO/main/list_v2.json"
         private const val MAX_INDEX_BYTES = 4L * 1024 * 1024
     }
 }
