@@ -14,6 +14,10 @@ An unofficial extension for [Echo](https://github.com/brahmkshatriya/echo) with 
    - ~~**WebView (Device Flow)** — sign in using a browser on another device and enter the code shown by the app to obtain a token. **Removed because it was less convenient.**~~
 3. You can update the extension directly from the app.
 
+## FckCensor alternative audio
+
+Enable **FckCensor alternative audio** in the extension settings (off by default) to add a separate GitHub audio server for tracks listed in [FckCensorData](https://github.com/Hazzz895/FckCensorData). Track metadata and original Yandex Music servers are unchanged. Echo picks FckCensor in Highest quality mode when available; in other modes you can select it manually. The setting takes effect the next time a track is loaded and does not affect downloads. If playback fails because the file is unavailable, select an original server manually.
+
 ## My Wave
 
 In the **For You** tab, tap **My Wave** to start the default station. In **Wave Settings**, you can choose an activity, mood, language, and track variety, or open a recommended station. Check marks show the current selections, and you can reset them. Changes apply the next time you start My Wave without affecting the current queue. When you start My Wave again, the extension tries to begin with a track that has not played recently in that Wave. If all tracks in the first batch are familiar, it keeps the original order. During radio playback, the extension sends playback events to Yandex Music to improve recommendations. If personalized playlists are available, they appear below the Wave cards in the **Playlists for You** section.

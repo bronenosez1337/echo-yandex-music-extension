@@ -18,6 +18,7 @@ import dev.brahmkshatriya.echo.common.clients.TrackerClient
 import dev.brahmkshatriya.echo.common.models.Feed
 import dev.brahmkshatriya.echo.common.models.TrackDetails
 import dev.brahmkshatriya.echo.common.settings.Setting
+import dev.brahmkshatriya.echo.common.settings.SettingSwitch
 import dev.brahmkshatriya.echo.common.settings.Settings
 import dev.brahmkshatriya.echo.common.providers.WebViewClientProvider
 import dev.brahmkshatriya.echo.extension.api.YandexMusicApi
@@ -62,8 +63,13 @@ class YandexMusicExtension private constructor(private val clients: Clients) :
 
     constructor() : this(Clients())
 
-    override suspend fun getSettingItems(): List<Setting> = emptyList()
-    override fun setSettings(settings: Settings) = Unit
+    override suspend fun getSettingItems(): List<Setting> = listOf(
+        SettingSwitch("Альтернативное аудио FckCensor", FckCensor.KEY,
+            "Добавляет отдельный аудиосервер GitHub для треков из каталога FckCensor", false),
+    )
+    override fun setSettings(settings: Settings) {
+        clients.fckCensor.enabled = { settings.getBoolean(FckCensor.KEY) == true }
+    }
 
     override suspend fun onTrackChanged(details: TrackDetails?) = clients.radioFeedback.onTrackChanged(details)
 
@@ -91,6 +97,7 @@ class YandexMusicExtension private constructor(private val clients: Clients) :
         val login = YandexMusicLoginClient(api, session, YandexMusicDeviceAuth(http))
         val lyrics = YandexMusicLyricsClient(api, session)
         val search = YandexMusicSearchClient(api, session, queueButtons)
-        val track = YandexMusicTrackClient(session, YandexMusicPlayback(http))
+        val fckCensor = FckCensor()
+        val track = YandexMusicTrackClient(session, YandexMusicPlayback(http), fckCensor)
     }
 }
