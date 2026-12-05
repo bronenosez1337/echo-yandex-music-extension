@@ -30,6 +30,7 @@ internal class YandexMusicPlaylistClient(
             description = data.text("description") ?: playlist.description,
             duration = data.text("durationMs")?.toLongOrNull() ?: playlist.duration,
             extras = playlist.extras,
+            isShareable = playlist.extras["generated"] != "true" && (loaded ?: playlist).isShareable,
         )
     }
 

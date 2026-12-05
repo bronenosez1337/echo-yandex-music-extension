@@ -37,6 +37,8 @@ import dev.brahmkshatriya.echo.extension.clients.YandexMusicSearchClient
 import dev.brahmkshatriya.echo.extension.clients.YandexMusicSession
 import dev.brahmkshatriya.echo.extension.clients.YandexMusicTrackClient
 import dev.brahmkshatriya.echo.extension.clients.YandexMusicWaveScreen
+import dev.brahmkshatriya.echo.common.clients.ShareClient
+import dev.brahmkshatriya.echo.extension.clients.YandexMusicShareClient
 import okhttp3.OkHttpClient
 
 class YandexMusicExtension private constructor(private val clients: Clients) :
@@ -55,6 +57,7 @@ class YandexMusicExtension private constructor(private val clients: Clients) :
     QuickSearchClient by clients.search,
     RadioClient by clients.radio,
     TrackClient by clients.track,
+    ShareClient by YandexMusicShareClient,
     TrackerClient {
 
     constructor() : this(Clients())

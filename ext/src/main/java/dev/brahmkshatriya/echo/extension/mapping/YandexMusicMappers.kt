@@ -8,6 +8,7 @@ import dev.brahmkshatriya.echo.common.models.Playlist
 import dev.brahmkshatriya.echo.common.models.QuickSearchItem
 import dev.brahmkshatriya.echo.common.models.Track
 import dev.brahmkshatriya.echo.common.models.User
+import dev.brahmkshatriya.echo.extension.clients.YandexMusicShareClient
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -18,7 +19,7 @@ internal fun JsonObject.toSearchArtist(): Artist? {
     val id = text("id") ?: return null
     val name = text("name") ?: return null
     return Artist(id, name, cover = image(obj("cover")?.text("uri")),
-        isRadioSupported = false, isFollowable = true, isSaveable = false, isShareable = false)
+        isRadioSupported = false, isFollowable = true, isSaveable = false, isShareable = YandexMusicShareClient.numericId(id) != null)
 }
 
 internal fun JsonObject.toSearchAlbum(): Album? {
@@ -36,7 +37,7 @@ internal fun JsonObject.toSearchAlbum(): Album? {
         releaseDate = albumReleaseDate(),
         label = labels.takeIf { it.isNotEmpty() }?.joinToString(", "),
         description = listOfNotNull(text("description"), text("shortDescription")).firstOrNull { it.isNotBlank() },
-        isSaveable = true, isShareable = false)
+        isSaveable = true, isShareable = YandexMusicShareClient.numericId(id) != null)
 }
 
 private val releaseDatePattern = Regex("([0-9]{4})-([0-9]{2})-([0-9]{2})(?:[T ].*)?")
@@ -67,7 +68,7 @@ internal fun JsonObject.toSearchPlaylist(fallbackUid: String? = null): Playlist?
     val title = text("title") ?: return null
     return Playlist("$uid:$kind", title, isEditable = false, cover = image(obj("cover")?.text("uri") ?: text("ogImage")),
         trackCount = text("trackCount")?.toLongOrNull(), isRadioSupported = false,
-        isSaveable = true, isShareable = false)
+        isSaveable = true, isShareable = text("visibility") != "private" && YandexMusicShareClient.playlistParts("$uid:$kind") != null)
 }
 
 private fun JsonObject.searchArtists() = (get("artists") as? JsonArray).orEmpty()
@@ -98,7 +99,7 @@ internal fun JsonObject.toSearchTrack(isLikeable: Boolean, albumContext: Album? 
         isSaveable = false,
         isLikeable = isLikeable,
         isHideable = false,
-        isShareable = false,
+        isShareable = YandexMusicShareClient.numericId(id.substringBefore(':')) != null,
     )
 }
 

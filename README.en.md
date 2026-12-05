@@ -30,6 +30,8 @@ When provided by Yandex Music, album details include the release date or year, l
 
 Artist pages show popular tracks and albums. The section arrows open the full lists. The album list has a sort button and defaults to newest release year first, with albums of unknown year at the end.
 
+Use **Share** in the menu of a track, album, artist, or shareable playlist to send a Yandex Music link.
+
 ## Availability
 
 You only need to sign in to like tracks and view **Liked Tracks**; the extension does not require Yandex Plus for these features. Yandex Music determines which content is available and can be played. FLAC is shown only when the service provides a compatible stream for the track.

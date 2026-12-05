@@ -31,7 +31,7 @@ internal class YandexMusicHomeClient(
                 val result = homeResult("feed")
                 val playlists = result.objects("generatedPlaylists").mapNotNull { row ->
                     row.obj("data")?.toSearchPlaylist(session.user?.id)
-                        ?.let { it.copy(extras = mapOf("generated" to "true")) }
+                        ?.let { it.copy(extras = mapOf("generated" to "true"), isShareable = false) }
                 }.distinctBy { it.id }
                 buildList {
                     add(Shelf.Category("my-wave-header", "Моя Волна"))
