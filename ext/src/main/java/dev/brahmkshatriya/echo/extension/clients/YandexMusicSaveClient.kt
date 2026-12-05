@@ -40,6 +40,7 @@ internal class YandexMusicSaveClient(
     }
 
     override suspend fun saveToLibrary(item: EchoMediaItem, shouldSave: Boolean) {
+        if (item is Playlist && (!item.isSaveable || item.isOwnedBy(session.user?.id))) return
         val kind = requireNotNull(item.savedKind) { "Only albums and playlists can be saved" }
         update(item, kind, shouldSave)
     }
@@ -54,6 +55,7 @@ internal class YandexMusicSaveClient(
     }
 
     override suspend fun isItemSaved(item: EchoMediaItem): Boolean {
+        if (item is Playlist && (!item.isSaveable || item.isOwnedBy(session.user?.id))) return false
         val kind = item.savedKind ?: return false
         val user = session.user ?: return false
         val token = session.token ?: return false

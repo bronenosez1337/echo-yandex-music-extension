@@ -29,7 +29,8 @@ internal class YandexMusicPlaylistClient(
             cover = loaded?.cover ?: playlist.cover,
             description = data.text("description") ?: playlist.description,
             duration = data.text("durationMs")?.toLongOrNull() ?: playlist.duration,
-            extras = playlist.extras,
+            extras = playlist.extras + loaded?.extras.orEmpty(),
+            isSaveable = playlist.isSaveable && !playlist.isOwnedBy(session.user?.id),
             isShareable = playlist.extras["generated"] != "true" && (loaded ?: playlist).isShareable,
         )
     }
@@ -70,3 +71,5 @@ internal class YandexMusicPlaylistClient(
         )
     }
 }
+
+internal fun Playlist.isOwnedBy(uid: String?): Boolean = uid != null && id.substringBefore(':', "") == uid

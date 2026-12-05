@@ -19,7 +19,7 @@ internal fun JsonObject.toSearchArtist(): Artist? {
     val id = text("id") ?: return null
     val name = text("name") ?: return null
     return Artist(id, name, cover = image(obj("cover")?.text("uri")),
-        isRadioSupported = false, isFollowable = true, isSaveable = false, isShareable = YandexMusicShareClient.numericId(id) != null)
+        isRadioSupported = YandexMusicShareClient.numericId(id) != null, isFollowable = true, isSaveable = false, isShareable = YandexMusicShareClient.numericId(id) != null)
 }
 
 internal fun JsonObject.toSearchAlbum(): Album? {
@@ -33,7 +33,7 @@ internal fun JsonObject.toSearchAlbum(): Album? {
         }?.trim()?.takeIf { it.isNotEmpty() }
     }.distinct()
     return Album(id, title, cover = image(text("coverUri")), artists = searchArtists(),
-        trackCount = text("trackCount")?.toLongOrNull(), isRadioSupported = false,
+        trackCount = text("trackCount")?.toLongOrNull(), isRadioSupported = YandexMusicShareClient.numericId(id) != null,
         releaseDate = albumReleaseDate(),
         label = labels.takeIf { it.isNotEmpty() }?.joinToString(", "),
         description = listOfNotNull(text("description"), text("shortDescription")).firstOrNull { it.isNotBlank() },
@@ -67,7 +67,9 @@ internal fun JsonObject.toSearchPlaylist(fallbackUid: String? = null): Playlist?
     val kind = text("kind") ?: return null
     val title = text("title") ?: return null
     return Playlist("$uid:$kind", title, isEditable = false, cover = image(obj("cover")?.text("uri") ?: text("ogImage")),
-        trackCount = text("trackCount")?.toLongOrNull(), isRadioSupported = false,
+        trackCount = text("trackCount")?.toLongOrNull(), isRadioSupported = YandexMusicShareClient.playlistParts("$uid:$kind") != null,
+        extras = text("playlistUuid")?.takeIf { it.matches(Regex("[0-9a-fA-F-]{36}")) }
+            ?.let { mapOf("playlistUuid" to it) }.orEmpty(),
         isSaveable = true, isShareable = text("visibility") != "private" && YandexMusicShareClient.playlistParts("$uid:$kind") != null)
 }
 

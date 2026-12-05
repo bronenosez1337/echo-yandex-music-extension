@@ -3,6 +3,9 @@ package dev.brahmkshatriya.echo.extension.clients
 import dev.brahmkshatriya.echo.common.clients.RadioClient
 import dev.brahmkshatriya.echo.common.helpers.Page
 import dev.brahmkshatriya.echo.common.helpers.PagedData
+import dev.brahmkshatriya.echo.common.models.Album
+import dev.brahmkshatriya.echo.common.models.Artist
+import dev.brahmkshatriya.echo.common.models.Playlist
 import dev.brahmkshatriya.echo.common.models.EchoMediaItem
 import dev.brahmkshatriya.echo.common.models.Feed
 import dev.brahmkshatriya.echo.common.models.Feed.Companion.toFeed
@@ -20,15 +23,15 @@ internal class YandexMusicRadioClient(
 ) : RadioClient {
     override suspend fun radio(item: EchoMediaItem, context: EchoMediaItem?): Radio {
         if (item is Radio) return item
-        require(item is Track) { "Only tracks support starting a station" }
+        val seed = requireNotNull(mediaRadioSeed(item)) { "This item does not support starting a station" }
         // Echo restarts auto-radio at the end of the loaded queue. Resume only our own station.
-        val saved = item.extras[RESUME]?.let { decodeResume(it) }
+        val saved = (item as? Track)?.extras?.get(RESUME)?.let { decodeResume(it) }
         if (context is Radio && saved != null && saved.seeds == radioSeeds(context) &&
             saved.accountEpoch == session.accountEpoch) {
             return context.copy(extras = context.extras + (RESUME to Json.encodeToString(saved)))
         }
         return Radio(
-            id = "track:${item.id.substringBefore(':')}", title = "Радио: ${item.title}", cover = item.cover,
+            id = seed, title = "Радио: ${item.title}", cover = item.cover,
             isShareable = false,
         )
     }
@@ -96,4 +99,13 @@ internal class YandexMusicRadioClient(
         const val RESUME = "yandex.radio.resume"
         const val MAX_PAGES = 3
     }
+}
+
+internal fun mediaRadioSeed(item: EchoMediaItem): String? = when (item) {
+    is Track -> YandexMusicShareClient.numericId(item.id.substringBefore(':'))?.let { "track:$it" }
+    is Artist -> YandexMusicShareClient.numericId(item.id)?.let { "artist:$it" }
+    is Album -> YandexMusicShareClient.numericId(item.id)?.let { "album:$it" }
+    is Playlist -> item.extras["playlistUuid"]?.let { "playlist:$it" }
+        ?: YandexMusicShareClient.playlistParts(item.id)?.let { (owner, kind) -> "playlist:${owner}_$kind" }
+    else -> null
 }

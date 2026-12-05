@@ -47,8 +47,10 @@ internal class YandexMusicLibraryClient(
                 rows.mapNotNull { row ->
                     val item = row as? JsonObject ?: return@mapNotNull null
                     val media = when (type) {
-                        LibraryTab.PLAYLISTS -> item.toSearchPlaylist(uid)
-                        LibraryTab.LIKED_PLAYLISTS -> (item.obj("playlist") ?: item).toSearchPlaylist()
+                        LibraryTab.PLAYLISTS -> item.toSearchPlaylist(uid)?.copy(isSaveable = false)
+                        LibraryTab.LIKED_PLAYLISTS -> (item.obj("playlist") ?: item).toSearchPlaylist()?.let {
+                            it.copy(isSaveable = it.isSaveable && !it.isOwnedBy(uid))
+                        }
                         LibraryTab.ALBUMS -> (item.obj("album") ?: item).toSearchAlbum()
                         LibraryTab.ARTISTS -> (item.obj("artist") ?: item).toSearchArtist()
                         LibraryTab.TRACKS -> null
