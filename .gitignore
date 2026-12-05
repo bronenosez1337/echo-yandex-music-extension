@@ -12,5 +12,4 @@ local.properties
 .env
 .env.*
 __pycache__/
-/.codex/config.toml
 /docs/Radio Api/

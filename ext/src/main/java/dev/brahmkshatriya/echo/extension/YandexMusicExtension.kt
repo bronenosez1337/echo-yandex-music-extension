@@ -17,7 +17,9 @@ import dev.brahmkshatriya.echo.common.models.Feed
 import dev.brahmkshatriya.echo.common.models.TrackDetails
 import dev.brahmkshatriya.echo.common.settings.Setting
 import dev.brahmkshatriya.echo.common.settings.Settings
+import dev.brahmkshatriya.echo.common.providers.WebViewClientProvider
 import dev.brahmkshatriya.echo.extension.api.YandexMusicApi
+import dev.brahmkshatriya.echo.extension.api.YandexMusicDeviceAuth
 import dev.brahmkshatriya.echo.extension.clients.YandexMusicAlbumClient
 import dev.brahmkshatriya.echo.extension.clients.YandexMusicArtistClient
 import dev.brahmkshatriya.echo.extension.clients.YandexMusicHomeClient
@@ -42,6 +44,7 @@ class YandexMusicExtension private constructor(private val clients: Clients) :
     LibraryFeedClient by clients.library,
     LikeClient by clients.like,
     LoginClient.CustomInput by clients.login,
+    WebViewClientProvider by clients.login,
     LyricsClient by clients.lyrics,
     PlaylistClient by clients.playlist,
     QuickSearchClient by clients.search,
@@ -76,7 +79,7 @@ class YandexMusicExtension private constructor(private val clients: Clients) :
         val artist = YandexMusicArtistClient(api, session, queueButtons)
         val library = YandexMusicLibraryClient(api, session, queueButtons)
         val like = YandexMusicLikeClient(api, session)
-        val login = YandexMusicLoginClient(api, session)
+        val login = YandexMusicLoginClient(api, session, YandexMusicDeviceAuth(http))
         val lyrics = YandexMusicLyricsClient(api, session)
         val search = YandexMusicSearchClient(api, session, queueButtons)
         val track = YandexMusicTrackClient(session, YandexMusicPlayback(http))

@@ -1,1 +1,0 @@
--keep interface dev.brahmkshatriya.echo.extension.YandexMusicGateway { public *; }

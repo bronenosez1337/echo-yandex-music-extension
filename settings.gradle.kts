@@ -18,4 +18,3 @@ dependencyResolutionManagement {
 rootProject.name = "echo-yandex-music-extension"
 include(":app")
 include(":ext")
-include(":ext-android")
