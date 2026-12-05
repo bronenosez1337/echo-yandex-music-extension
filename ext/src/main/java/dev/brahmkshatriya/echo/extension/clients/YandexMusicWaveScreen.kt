@@ -14,7 +14,7 @@ import dev.brahmkshatriya.echo.extension.mapping.stationSeed
 import dev.brahmkshatriya.echo.extension.mapping.text
 import kotlinx.serialization.json.JsonObject
 
-private const val WAVE = "user:onyourwave"
+internal const val WAVE = "user:onyourwave"
 private enum class WaveFilter(val key: String, val title: String, val defaultLabel: String) {
     ACTIVITY("activity", "Занятие", "Без занятия"),
     MOOD("moodEnergy", "Настроение", "Любое"),
@@ -36,7 +36,7 @@ internal class YandexMusicWaveScreen(
             title = "Настройки волны",
             subtitle = "Занятие, настроение, язык",
             image = WaveArtwork.settings,
-            backgroundColor = "#A365EF",
+            //backgroundColor = "#A365EF",
             feed = Screen().overview(emptyMap()),
         ),
     )

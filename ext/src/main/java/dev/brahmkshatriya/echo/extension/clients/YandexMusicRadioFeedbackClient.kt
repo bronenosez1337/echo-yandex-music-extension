@@ -64,6 +64,9 @@ internal class YandexMusicRadioFeedbackClient(
                     endPlayback(current, now, switchedTrack = false)
                 }
             } else if (isPlaying) {
+                (details.context as? Radio)?.takeIf { it.id == WAVE }?.let {
+                    session.rememberWaveTrack(key.ref.accountEpoch, radioSeeds(it), key.trackId)
+                }
                 active = Playback(key, details.currentPosition.coerceAtLeast(0), duration, now)
                 if (key.ref.sessionId !in reportedSessions && send(key, "radioStarted")) {
                     reportedSessions.add(key.ref.sessionId)
@@ -133,16 +136,26 @@ internal class YandexMusicRadioFeedbackClient(
             timeZone = TimeZone.getTimeZone("UTC")
         }.format(Date())
         // Optional feedback must not surface a playback error or tie up tracker callbacks.
-        return try {
-            withTimeoutOrNull(2_000) {
+        val outcome = try {
+            when (withTimeoutOrNull(2_000) {
                 api.feedback(token, key.ref.sessionId, key.ref.batchId, type, timestamp,
                     key.trackId.takeUnless { type == "radioStarted" }, playedSeconds)
-            } == true
+            }) {
+                true -> "accepted"
+                false -> "not accepted"
+                null -> "timeout"
+            }
+        } catch (failure: YandexMusicRadioApi.HttpFailure) {
+            "HTTP ${failure.status}"
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            throw cancelled
         } catch (_: IOException) {
-            false
+            "network error"
         } catch (_: IllegalStateException) {
-            false
+            "request failed"
         }
+        println("YandexRotor: POST /rotor/session/{sessionId}/feedback $type: $outcome")
+        return outcome == "accepted"
     }
 
     private data class PlaybackKey(val trackId: String, val ref: RotorPlaybackRef)

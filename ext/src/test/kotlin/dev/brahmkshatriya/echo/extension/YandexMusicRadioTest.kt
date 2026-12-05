@@ -49,7 +49,7 @@ class YandexMusicRadioTest {
         val root = settingsCard as Shelf.Category
         assertEquals("Настройки волны", root.title)
         assertNotNull(root.image)
-        assertNotNull(root.backgroundColor)
+        assertNull(root.backgroundColor)
         val rootFeed = checkNotNull(root.feed)
         assertEquals(emptyList<Any>(), rootFeed.tabs)
         val overview = rootFeed.pagedDataOfFirst().loadAll()
@@ -101,6 +101,25 @@ class YandexMusicRadioTest {
     }
 
     @Test(timeout = 10000)
+    fun newWavePromotesOnlyFirstUnfamiliarTrackAndPreservesOrderWhenAllAreKnown() = runBlocking {
+        val api = radioApi { request ->
+            assertEquals("/rotor/session/new", request.url.encodedPath)
+            """{"radioSessionId":"session-test","sequence":[{"track":{"id":"1","title":"First"}},{"track":{"id":"2","title":"Second"}},{"track":{"id":"3","title":"Third"}}]}"""
+        }
+        val wave = Radio("user:onyourwave", "My Wave")
+        val client = YandexMusicRadioClient(api, session)
+        suspend fun order(radio: Radio = wave) = client.loadTracks(radio).pagedDataOfFirst().loadAll().map { it.id }
+        assertEquals(listOf("1", "2", "3"), order())
+        val seeds = radioSeeds(wave)
+        session.rememberWaveTrack(session.accountEpoch, seeds, "1")
+        assertEquals(listOf("2", "1", "3"), order())
+        assertEquals(listOf("1", "2", "3"), order(wave.copy(extras = mapOf("wave.language" to "settingLanguage:russian"))))
+        session.rememberWaveTrack(session.accountEpoch, seeds, "2")
+        session.rememberWaveTrack(session.accountEpoch, seeds, "3")
+        assertEquals(listOf("1", "2", "3"), order())
+    }
+
+    @Test(timeout = 10000)
     fun endsBulkLoadingAndResumesWaveWithSameSession() = runBlocking {
         var starts = 0
         var trackId = 0
@@ -118,10 +137,10 @@ class YandexMusicRadioTest {
         val client = YandexMusicRadioClient(api, session)
         val wave = Radio("user:onyourwave", "My Wave", extras = mapOf("wave.language" to "settingLanguage:russian"))
         val firstTracks = client.loadTracks(wave).pagedDataOfFirst().loadAll()
-        assertEquals(listOf("1", "2", "3"), firstTracks.map { it.id })
+        assertEquals(listOf("1"), firstTracks.map { it.id })
         val resumed = client.radio(firstTracks.last(), wave)
         assertEquals(radioSeeds(wave), radioSeeds(resumed))
-        assertEquals(listOf("4"), client.loadTracks(resumed).pagedDataOfFirst().loadPage(null).data.map { it.id })
+        assertEquals(listOf("2"), client.loadTracks(resumed).pagedDataOfFirst().loadPage(null).data.map { it.id })
         assertEquals(1, starts)
         session.user = null
         assertNull(client.radio(firstTracks.last(), wave).extras["yandex.radio.resume"])

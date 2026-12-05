@@ -34,6 +34,7 @@ internal class YandexMusicHomeClient(
                         ?.let { it.copy(extras = mapOf("generated" to "true")) }
                 }.distinctBy { it.id }
                 buildList {
+                    add(Shelf.Category("my-wave-header", "Моя Волна"))
                     addAll(wave.homeCards())
                     if (playlists.isNotEmpty()) {
                         add(Shelf.Lists.Items("browse-smart", "Умные плейлисты", playlists))

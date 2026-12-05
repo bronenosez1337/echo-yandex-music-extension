@@ -47,17 +47,22 @@ class YandexMusicRadioFeedbackTest {
             user = User("1", "Test", extras = mapOf(YandexMusicSession.TOKEN to "test"))
         }
         val radio = Radio("user:onyourwave", "Wave")
-        val pages = YandexMusicRadioClient(api, session).loadTracks(radio).pagedDataOfFirst()
+        val client = YandexMusicRadioClient(api, session)
+        val pages = client.loadTracks(radio).pagedDataOfFirst()
         val firstPage = pages.loadPage(null)
-        val secondPage = pages.loadPage(checkNotNull(firstPage.continuation))
+        val resumed = client.radio(firstPage.data.single(), radio)
+        val secondPage = client.loadTracks(resumed).pagedDataOfFirst().loadPage(null)
         val first = TrackDetails("test", firstPage.data.single(), radio, 0, 30_000)
         val second = TrackDetails("test", secondPage.data.single(), radio, 0, 10_000)
         var now = 0L
         val tracker = YandexMusicRadioFeedbackClient(api, session) { now }
         tracker.onPlayingStateChanged(first.copy(context = null), true)
         tracker.onTrackChanged(first)
+        tracker.onPlayingStateChanged(first, false)
+        assertEquals(emptySet<String>(), session.recentWaveTracks(session.accountEpoch, listOf(radio.id)))
         assertEquals(emptyList<String>(), reports)
         tracker.onPlayingStateChanged(first, true)
+        assertEquals(setOf("1"), session.recentWaveTracks(session.accountEpoch, listOf(radio.id)))
         now = 2_000
         tracker.onPlayingStateChanged(first.copy(currentPosition = 2_000), false)
         now = 7_000

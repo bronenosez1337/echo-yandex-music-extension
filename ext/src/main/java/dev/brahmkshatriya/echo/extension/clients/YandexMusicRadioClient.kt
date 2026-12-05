@@ -59,14 +59,19 @@ internal class YandexMusicRadioClient(
                 // Rotor accepts track IDs in queue, not batch IDs. Bound the history kept in a cursor.
                 queue = (queue + batch.map { it.id }).distinct().takeLast(100)
                 if (tracks.isNotEmpty()) {
+                    val ordered = if (radio.id == WAVE && cursor == null) {
+                        val recent = session.recentWaveTracks(accountEpoch, seeds)
+                        val first = tracks.indexOfFirst { it.id.substringBefore(':') !in recent }
+                        if (first > 0) listOf(tracks[first]) + tracks.take(first) + tracks.drop(first + 1) else tracks
+                    } else tracks
                     val next = RadioCursor(sessionId, queue, pageNumber)
                     val resumeKey = Json.encodeToString(RadioResume(seeds, accountEpoch, next))
                     val feedbackKey = Json.encodeToString(RotorPlaybackRef(sessionId, accountEpoch, result.text("batchId")))
                     // Echo calls loadAll() in the background when a radio card is tapped.
                     // Expose a finite window; its auto-radio callback can resume the same session.
                     return@Continuous Page(
-                        tracks.map { it.copy(extras = it.extras + (RESUME to resumeKey) + (ROTOR_PLAYBACK_REF to feedbackKey)) },
-                        Json.encodeToString(next).takeIf { pageNumber < MAX_PAGES },
+                        ordered.map { it.copy(extras = it.extras + (RESUME to resumeKey) + (ROTOR_PLAYBACK_REF to feedbackKey)) },
+                        Json.encodeToString(next).takeIf { radio.id != WAVE && pageNumber < MAX_PAGES },
                     )
                 }
                 if (attempt < 2) result = api.next(token, sessionId, queue)

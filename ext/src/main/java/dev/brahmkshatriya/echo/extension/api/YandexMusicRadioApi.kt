@@ -16,6 +16,9 @@ import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 
 internal class YandexMusicRadioApi(private val http: OkHttpClient) {
+    class HttpFailure(val status: Int, operation: String) :
+        IllegalStateException("Yandex Music $operation failed (HTTP $status)")
+
     private val base = "https://api.music.yandex.net/rotor/".toHttpUrl()
 
     suspend fun recommended(token: String) = call(token, "recommended stations", "stations", "dashboard")
@@ -70,7 +73,7 @@ internal class YandexMusicRadioApi(private val http: OkHttpClient) {
             .apply { if (body != null) post(body.toString().toRequestBody("application/json".toMediaType())) }
             .build()
         return http.newCall(request).await().use { response ->
-            check(response.isSuccessful) { "Yandex Music $operation failed (HTTP ${response.code})" }
+            if (!response.isSuccessful) throw HttpFailure(response.code, operation)
             // Don't include excerpts of service responses (or signed URLs) in parsing errors.
             val parsed = try {
                 Json.parseToJsonElement(response.body.string()) as? JsonObject
