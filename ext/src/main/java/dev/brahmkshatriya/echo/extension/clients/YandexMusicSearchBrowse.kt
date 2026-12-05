@@ -30,30 +30,35 @@ internal class YandexMusicSearchBrowse(
 
     private suspend fun explore(token: String): List<Shelf> {
         val landing = optional { api.home(token, "landing3").objects("blocks") }.orEmpty()
-        val tags = optional {
-            api.home(token, "landing3/metatags").objects("trees").flatMap { tree ->
-                val cards = tree.objects("leaves").mapNotNull(::tagCard)
-                val title = tree.text("title")?.takeIf { it.isNotBlank() }
-                when {
-                    cards.isEmpty() -> emptyList()
-                    title == null -> cards
-                    else -> listOf(Shelf.Category("browse-tag-tree:${tree.text("navigationId") ?: title}", title,
-                        feed = discoveryPage { cards }))
-                }
-            }.distinctBy { it.id }
+        val tags = optional { api.home(token, "landing3/metatags").objects("trees") }.orEmpty()
+        val genres = optional { genres(token) }.orEmpty()
+        val releases = optional {
+            val ids = releaseIds(token).take(PREVIEW_SIZE)
+            if (ids.isEmpty()) emptyList() else {
+                val albums = api.albums(token, ids).mapNotNull { (it as? JsonObject)?.toSearchAlbum() }.associateBy { it.id }
+                ids.mapNotNull { albums[it] }
+            }
         }.orEmpty()
         return buildList {
-            add(Shelf.Category("browse-all-new-releases", "Новые релизы", feed = newReleases()))
-            add(Shelf.Category("browse-genres", "Радио по жанрам", feed = discoveryPage { token ->
-                api.genres(token).mapNotNull { (it as? JsonObject)?.let(::genreCard) }.distinctBy { it.id }
-            }))
-            if (tags.isNotEmpty()) add(Shelf.Lists.Categories(
-                id = "browse-tags",
-                title = "Подборки по тегам",
-                list = tags.take(8),
-                type = Shelf.Lists.Type.Grid,
-                more = if (tags.size > 8) discoveryPage { tags } else null,
-            ))
+            val releasesFeed = newReleases()
+            add(if (releases.isEmpty()) Shelf.Category("browse-all-new-releases", "Новые релизы", feed = releasesFeed)
+            else Shelf.Lists.Items("browse-all-new-releases", "Новые релизы", releases, more = releasesFeed))
+
+            val genresFeed = discoveryPage { genres(it) }
+            add(if (genres.isEmpty()) Shelf.Category("browse-genres", "Радио по жанрам", feed = genresFeed)
+            else Shelf.Lists.Categories("browse-genres", "Радио по жанрам", genres.take(PREVIEW_SIZE), more = genresFeed))
+
+            tags.forEachIndexed { index, tree ->
+                val cards = tree.objects("leaves").mapNotNull(::tagCard).distinctBy { it.id }
+                if (cards.isEmpty()) return@forEachIndexed
+                val title = tree.text("title")?.takeIf { it.isNotBlank() } ?: "Подборки по тегам"
+                add(Shelf.Lists.Categories(
+                    id = "browse-tag-tree:${tree.text("navigationId") ?: index}",
+                    title = title,
+                    list = cards.take(PREVIEW_SIZE),
+                    more = discoveryPage { cards },
+                ))
+            }
             landing.forEachIndexed { index, block ->
                 val title = block.text("title")?.takeIf { it.isNotBlank() } ?: return@forEachIndexed
                 val items = block.objects("entities").mapNotNull { entity ->
@@ -139,12 +144,22 @@ internal class YandexMusicSearchBrowse(
         }
     }
 
+    private suspend fun genres(token: String): List<Shelf.Category> = api.genres(token)
+        .mapNotNull { (it as? JsonObject)?.let(::genreCard) }.distinctBy { it.id }
+
+    private suspend fun releaseIds(token: String): List<String> =
+        (api.home(token, "landing3/new-releases")["newReleases"] as? JsonArray).orEmpty()
+            .mapNotNull { (it as? JsonPrimitive)?.contentOrNull?.takeIf { id -> id.toLongOrNull() != null } }
+            .distinct()
+
+    private companion object {
+        const val PREVIEW_SIZE = 6
+    }
+
     private fun newReleases(): Feed<Shelf> = Feed(emptyList()) {
         val token = session.token ?: error("Sign in to Yandex Music to browse new releases")
         val epoch = session.accountEpoch
-        val ids = (api.home(token, "landing3/new-releases")["newReleases"] as? JsonArray).orEmpty()
-            .mapNotNull { (it as? JsonPrimitive)?.contentOrNull?.takeIf { id -> id.toLongOrNull() != null } }
-            .distinct()
+        val ids = releaseIds(token)
         if (ids.isEmpty()) return@Feed Feed.Data(PagedData.Single {
             listOf<Shelf>(Shelf.Category("browse-new-releases-empty", "Нет новых релизов"))
         }, Feed.Buttons.EMPTY)

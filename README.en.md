@@ -20,7 +20,7 @@ In the **For You** tab, tap **My Wave** to start the default station. In **Wave 
 
 ## Search
 
-Before you enter a query, the **Search** tab offers **Explore**, with picks from Yandex Music, and **Podcasts**. Explore includes genre radio stations and tag-based collections of playlists, albums, and artists. Smart playlists are on the home screen in the **For You** tab.
+Before you enter a query, the **Search** tab offers **Explore**, with picks from Yandex Music, and **Podcasts**. Explore includes genre radio stations and tag-based collections of playlists, albums, and artists. New releases, genre radio, and tag groups are shown as horizontal shelves with up to six cards; tap the arrow to open the full section. Smart playlists are on the home screen in the **For You** tab.
 
 ## Availability
 
