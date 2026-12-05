@@ -22,6 +22,8 @@ In the **For You** tab, tap **My Wave** to start the default station. In **Wave 
 
 Before you enter a query, the **Search** tab offers **Explore**, with picks from Yandex Music, and **Podcasts**. Explore includes genre radio stations and tag-based collections of playlists, albums, and artists. New releases, genre radio, and tag groups are shown as horizontal shelves with up to six cards; tap the arrow to open the full section. Smart playlists are on the home screen in the **For You** tab.
 
+When you open Liked Tracks, the extension loads metadata for the full list in batches. Play and Shuffle use the entire queue with track titles and available artwork. Large collections may take longer to open. The list supports search and sorting; playback buttons still use the full queue.
+
 ## Availability
 
 You only need to sign in to like tracks and view **Liked Tracks**; the extension does not require Yandex Plus for these features. Yandex Music determines which content is available and can be played. FLAC is shown only when the service provides a compatible stream for the track.

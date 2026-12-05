@@ -1,7 +1,6 @@
 package dev.brahmkshatriya.echo.extension.clients
 
 import dev.brahmkshatriya.echo.common.clients.LibraryFeedClient
-import dev.brahmkshatriya.echo.common.helpers.Page
 import dev.brahmkshatriya.echo.common.helpers.PagedData
 import dev.brahmkshatriya.echo.common.models.Feed
 import dev.brahmkshatriya.echo.common.models.Shelf
@@ -37,13 +36,11 @@ internal class YandexMusicLibraryClient(
         val type = LibraryTab.entries.firstOrNull { it.name == tab?.id } ?: LibraryTab.TRACKS
         val (uid, token) = session.requireAccount("Sign in to Yandex Music to open the library")
         if (type == LibraryTab.TRACKS) {
-            val rows = api.likedTracks(token, uid)
-            Feed.Data(PagedData.Continuous<Shelf> { continuation ->
-                val start = continuation?.toInt() ?: 0
-                val end = minOf(start + 50, rows.size)
-                val items = libraryTracks(rows.subList(start, end), token).map { Shelf.Item(it) }
-                Page(items, end.toString().takeIf { end < rows.size })
-            }, queueButtons)
+            val tracks = api.likedTracks(token, uid).chunked(50).flatMap { batch ->
+                libraryTracks(batch, token)
+            }
+            Feed.Data(PagedData.Single<Shelf> { tracks.map { Shelf.Item(it) } },
+                queueButtons.copy(showSearch = true, showSort = true, customTrackList = tracks))
         } else {
             Feed.Data(PagedData.Single<Shelf> {
                 val rows = api.library(token, uid, type.path) as? JsonArray ?: error("Invalid Yandex Music library list")
@@ -62,14 +59,18 @@ internal class YandexMusicLibraryClient(
         }
     }
 
+    private fun lookupId(item: JsonObject): String? {
+        val id = item.text("id")?.takeIf { it.isNotBlank() }
+            ?: item.obj("track")?.text("id")?.takeIf { it.isNotBlank() } ?: return null
+        val albumId = item.text("albumId")?.takeIf { it.isNotBlank() }
+        return if (albumId != null && ':' !in id) "$id:$albumId" else id
+    }
+
     private suspend fun libraryTracks(rows: List<JsonElement>, token: String): List<Track> {
         val entries = rows.mapNotNull { row ->
             val item = row as? JsonObject ?: return@mapNotNull null
             val embedded = item.obj("track")?.toSearchTrack(session.canLikeTracks)
-            val id = item.text("id") ?: embedded?.id ?: return@mapNotNull null
-            val albumId = item.text("albumId")?.takeIf { it.isNotBlank() }
-            val lookupId = if (albumId != null && ':' !in id) "$id:$albumId" else id
-            lookupId to embedded
+            (lookupId(item) ?: return@mapNotNull null) to embedded
         }
         val missing = entries.filter { it.second == null }.map { it.first }.distinct()
         val resolved = if (missing.isEmpty()) emptyMap() else {
