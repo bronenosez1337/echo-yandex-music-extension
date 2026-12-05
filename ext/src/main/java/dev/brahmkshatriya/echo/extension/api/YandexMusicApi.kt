@@ -51,6 +51,14 @@ internal class YandexMusicApi(private val http: OkHttpClient) {
     suspend fun artist(token: String, id: String) =
         getObject(token, endpoint("artists", id, "brief-info").build(), "artist")
 
+    suspend fun artistPage(token: String, id: String, albums: Boolean, page: Int, size: Int): JsonObject {
+        val section = if (albums) "direct-albums" else "tracks"
+        val url = endpoint("artists", id, section)
+            .addQueryParameter("page", page.toString())
+            .addQueryParameter("page-size", size.toString()).build()
+        return getObject(token, url, "artist $section")
+    }
+
     suspend fun album(token: String, id: String) =
         getObject(token, endpoint("albums", id, "with-tracks").build(), "album", "album")
 

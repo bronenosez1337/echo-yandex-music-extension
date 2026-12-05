@@ -2,6 +2,7 @@ package dev.brahmkshatriya.echo.extension.mapping
 
 import dev.brahmkshatriya.echo.common.models.Album
 import dev.brahmkshatriya.echo.common.models.Artist
+import dev.brahmkshatriya.echo.common.models.Date
 import dev.brahmkshatriya.echo.common.models.ImageHolder.Companion.toImageHolder
 import dev.brahmkshatriya.echo.common.models.Playlist
 import dev.brahmkshatriya.echo.common.models.QuickSearchItem
@@ -23,9 +24,41 @@ internal fun JsonObject.toSearchArtist(): Artist? {
 internal fun JsonObject.toSearchAlbum(): Album? {
     val id = text("id") ?: return null
     val title = text("title") ?: return null
+    val labels = (get("labels") as? JsonArray).orEmpty().mapNotNull { label ->
+        when (label) {
+            is JsonObject -> label.text("name")
+            is JsonPrimitive -> label.contentOrNull?.takeIf { label.isString }
+            else -> null
+        }?.trim()?.takeIf { it.isNotEmpty() }
+    }.distinct()
     return Album(id, title, cover = image(text("coverUri")), artists = searchArtists(),
         trackCount = text("trackCount")?.toLongOrNull(), isRadioSupported = false,
+        releaseDate = albumReleaseDate(),
+        label = labels.takeIf { it.isNotEmpty() }?.joinToString(", "),
+        description = listOfNotNull(text("description"), text("shortDescription")).firstOrNull { it.isNotBlank() },
         isSaveable = true, isShareable = false)
+}
+
+private val releaseDatePattern = Regex("([0-9]{4})-([0-9]{2})-([0-9]{2})(?:[T ].*)?")
+
+private fun JsonObject.albumReleaseDate(): Date? {
+    val raw = text("releaseDate")?.trim()
+    releaseDatePattern.matchEntire(raw.orEmpty())?.let { match ->
+        val (year, month, day) = match.groupValues.drop(1).map(String::toInt)
+        val calendar = java.util.GregorianCalendar().apply {
+            clear()
+            isLenient = false
+            set(year, month - 1, day)
+        }
+        try {
+            return Date(calendar.timeInMillis)
+        } catch (_: IllegalArgumentException) {
+            // Fall back to the separately supplied year if the full date is invalid.
+        }
+    }
+    val year = text("year")?.toIntOrNull()?.takeIf { it in 1..9999 }
+        ?: raw?.takeIf { it.length == 4 }?.toIntOrNull()?.takeIf { it in 1..9999 }
+    return year?.let { Date(it) }
 }
 
 internal fun JsonObject.toSearchPlaylist(fallbackUid: String? = null): Playlist? {
@@ -57,6 +90,7 @@ internal fun JsonObject.toSearchTrack(isLikeable: Boolean, albumContext: Album? 
         album = albumContext ?: (get("albums") as? JsonArray).orEmpty()
             .firstNotNullOfOrNull { (it as? JsonObject)?.toSearchAlbum() },
         duration = text("durationMs")?.toLongOrNull(),
+        isrc = text("isrc")?.trim()?.takeIf { it.isNotEmpty() },
         isExplicit = text("explicit") == "true",
         isPlayable = if (text("available") == "false") Track.Playable.No("Track unavailable")
         else Track.Playable.Yes,

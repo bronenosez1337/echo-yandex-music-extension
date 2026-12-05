@@ -8,7 +8,6 @@ import dev.brahmkshatriya.echo.common.models.Feed.Companion.toFeed
 import dev.brahmkshatriya.echo.common.models.Shelf
 import dev.brahmkshatriya.echo.common.models.Track
 import dev.brahmkshatriya.echo.extension.api.YandexMusicApi
-import dev.brahmkshatriya.echo.extension.mapping.text
 import dev.brahmkshatriya.echo.extension.mapping.toSearchAlbum
 import dev.brahmkshatriya.echo.extension.mapping.toSearchTrack
 import kotlinx.serialization.json.JsonArray
@@ -28,16 +27,21 @@ internal class YandexMusicAlbumClient(
             background = loaded.background ?: album.background,
             artists = loaded.artists.ifEmpty { album.artists },
             trackCount = loaded.trackCount ?: album.trackCount,
-            description = data.text("description") ?: album.description,
+            description = loaded.description ?: album.description,
+            releaseDate = loaded.releaseDate ?: album.releaseDate,
+            label = loaded.label ?: album.label,
             extras = album.extras,
         )
     }
 
     override suspend fun loadTracks(album: Album): Feed<Track> = PagedData.Single {
-        val volumes = albumData(album.id)["volumes"] as? JsonArray
+        val data = albumData(album.id)
+        val context = data.toSearchAlbum()?.let { album.copy(label = it.label ?: album.label,
+            releaseDate = it.releaseDate ?: album.releaseDate) } ?: album
+        val volumes = data["volumes"] as? JsonArray
             ?: error("Yandex Music returned no album track list")
         volumes.flatMap { disc ->
-            (disc as? JsonArray).orEmpty().mapNotNull { (it as? JsonObject)?.toSearchTrack(session.canLikeTracks, album) }
+            (disc as? JsonArray).orEmpty().mapNotNull { (it as? JsonObject)?.toSearchTrack(session.canLikeTracks, context) }
         }
     }.toFeed(queueButtons)
 

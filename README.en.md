@@ -26,6 +26,10 @@ When you open Liked Tracks, the extension loads metadata for the full list in ba
 
 Use the Echo menu to save or remove albums and playlists. You can also follow and unfollow artists in Echo; followed artists appear in the Artists tab. Changes sync with Yandex Music.
 
+When provided by Yandex Music, album details include the release date or year, labels, and description. The extension also passes track ISRCs to Echo.
+
+Artist pages show popular tracks and albums. The section arrows open the full lists. The album list has a sort button and defaults to newest release year first, with albums of unknown year at the end.
+
 ## Availability
 
 You only need to sign in to like tracks and view **Liked Tracks**; the extension does not require Yandex Plus for these features. Yandex Music determines which content is available and can be played. FLAC is shown only when the service provides a compatible stream for the track.
