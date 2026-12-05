@@ -41,7 +41,9 @@ internal class YandexMusicTrackClient(
             return playback.resolve(session.playbackToken(), streamable)
         }
         val trackId = streamable.id.removePrefix(FckCensor.PREFIX)
-        if (!isDownload) fckCensor.url(trackId)?.let { return fckCensor.media(it, streamable.id) }
+        if (!isDownload) fckCensor.url(trackId)?.let { url ->
+            if (fckCensor.hasAudio(url) && fckCensor.enabled()) return fckCensor.media(url, streamable.id)
+        }
         val token = session.playbackToken()
         val original = playback.qualities(token, trackId).maxByOrNull { it.quality }
             ?: error("No original Yandex Music stream available for this track")

@@ -72,6 +72,19 @@ internal class FckCensor(
         }
     }
 
+    // Probe without downloading the file. Some servers ignore Range or omit Content-Length.
+    suspend fun hasAudio(url: HttpUrl): Boolean = withContext(Dispatchers.IO) {
+        val request = Request.Builder().url(url)
+            .header("Range", "bytes=0-0").header("Accept-Encoding", "identity").build()
+        try {
+            index.newCall(request).await().use { response ->
+                response.isSuccessful && response.body.source().request(1)
+            }
+        } catch (_: IOException) {
+            false
+        }
+    }
+
     // Keep playback streaming and enforce the same no-redirect policy on range requests.
     fun media(url: HttpUrl, id: String): Streamable.Media {
         val provider = Streamable.InputProvider { position, _ ->

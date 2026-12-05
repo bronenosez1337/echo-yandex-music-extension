@@ -16,7 +16,7 @@ An unofficial extension for [Echo](https://github.com/brahmkshatriya/echo) with 
 
 ## FckCensor alternative audio
 
-Enable **FckCensor alternative audio** in the extension settings (off by default) to add a separate GitHub audio server for tracks listed in [FckCensorData](https://github.com/Hazzz895/FckCensorData). Track metadata and original Yandex Music servers are unchanged. Echo picks FckCensor in Highest quality mode when available; in other modes you can select it manually. The setting takes effect the next time a track is loaded and does not affect downloads. If playback fails because the file is unavailable, select an original server manually.
+Enable **FckCensor alternative audio** in the extension settings (off by default) to add a separate GitHub audio server for tracks listed in [FckCensorData](https://github.com/Hazzz895/FckCensorData). Track metadata and original Yandex Music servers are unchanged. Echo picks FckCensor in Highest quality mode when available; in other modes you can select it manually. The setting takes effect the next time a track is loaded and does not affect downloads. If GitHub returns an empty file or fails the pre-playback check, the extension falls back to an original Yandex Music stream. If playback fails after it starts, select an original server manually.
 
 ## My Wave
 
@@ -46,4 +46,5 @@ Lyrics are available in the Echo player after you sign in, if Yandex Music provi
 
 ## Acknowledgments
 
-Thanks to the contributors to [yandex-music-api](https://github.com/MarshalX/yandex-music-api) for documenting the Yandex Music API and providing usage examples.
+- Thanks to [MarshalX](https://github.com/MarshalX) and the [yandex-music-api](https://github.com/MarshalX/yandex-music-api) contributors for documenting the Yandex Music API and providing usage examples.
+- Thanks to [Hazzz895](https://github.com/Hazzz895) and the [FckCensor](https://github.com/Hazzz895/FckCensor) contributors for the [FckCensorData](https://github.com/Hazzz895/FckCensorData) catalog.

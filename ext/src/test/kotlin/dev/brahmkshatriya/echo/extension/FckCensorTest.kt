@@ -30,6 +30,16 @@ class FckCensorTest {
             .code(status).message("test").header("ETag", "fixture").body(body.toResponseBody()).build()
     }.build()) { time }
 
+    @Test fun audioProbeRejectsEmptySuccessfulResponse() = runBlocking {
+        catalog.enabled = { true }
+        val audioUrl = requireNotNull(catalog.url("42"))
+        body = ""
+        assertEquals(false, catalog.hasAudio(audioUrl))
+        status = 206
+        body = "a"
+        assertEquals(true, catalog.hasAudio(audioUrl))
+    }
+
     @Test fun disabledDoesNotQueryOrUseCachedCatalog() = runBlocking {
         assertNull(catalog.url("42"))
         assertEquals(0, requests.get())
