@@ -17,7 +17,7 @@ internal fun JsonObject.toSearchArtist(): Artist? {
     val id = text("id") ?: return null
     val name = text("name") ?: return null
     return Artist(id, name, cover = image(obj("cover")?.text("uri")),
-        isRadioSupported = false, isFollowable = false, isShareable = false)
+        isRadioSupported = false, isFollowable = true, isSaveable = false, isShareable = false)
 }
 
 internal fun JsonObject.toSearchAlbum(): Album? {
@@ -25,7 +25,7 @@ internal fun JsonObject.toSearchAlbum(): Album? {
     val title = text("title") ?: return null
     return Album(id, title, cover = image(text("coverUri")), artists = searchArtists(),
         trackCount = text("trackCount")?.toLongOrNull(), isRadioSupported = false,
-        isSaveable = false, isShareable = false)
+        isSaveable = true, isShareable = false)
 }
 
 internal fun JsonObject.toSearchPlaylist(fallbackUid: String? = null): Playlist? {
@@ -34,7 +34,7 @@ internal fun JsonObject.toSearchPlaylist(fallbackUid: String? = null): Playlist?
     val title = text("title") ?: return null
     return Playlist("$uid:$kind", title, isEditable = false, cover = image(obj("cover")?.text("uri") ?: text("ogImage")),
         trackCount = text("trackCount")?.toLongOrNull(), isRadioSupported = false,
-        isSaveable = false, isShareable = false)
+        isSaveable = true, isShareable = false)
 }
 
 private fun JsonObject.searchArtists() = (get("artists") as? JsonArray).orEmpty()

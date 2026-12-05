@@ -31,7 +31,9 @@ internal class YandexMusicArtistClient(
             background = loaded.background ?: artist.background,
             bio = data.obj("description")?.text("text") ?: artist.bio,
             extras = artist.extras,
-        )
+        ).also {
+            println("YandexArtistFollow: loadArtist isFollowable=${it.isFollowable} hasBio=${!it.bio.isNullOrBlank()}")
+        }
     }
 
     override suspend fun loadFeed(artist: Artist): Feed<Shelf> {

@@ -24,6 +24,8 @@ Before you enter a query, the **Search** tab offers **Explore**, with picks from
 
 When you open Liked Tracks, the extension loads metadata for the full list in batches. Play and Shuffle use the entire queue with track titles and available artwork. Large collections may take longer to open. The list supports search and sorting; playback buttons still use the full queue.
 
+Use the Echo menu to save or remove albums and playlists. You can also follow and unfollow artists in Echo; followed artists appear in the Artists tab. Changes sync with Yandex Music.
+
 ## Availability
 
 You only need to sign in to like tracks and view **Liked Tracks**; the extension does not require Yandex Plus for these features. Yandex Music determines which content is available and can be played. FLAC is shown only when the service provides a compatible stream for the track.

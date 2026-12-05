@@ -6,6 +6,8 @@ import dev.brahmkshatriya.echo.common.clients.ExtensionClient
 import dev.brahmkshatriya.echo.common.clients.HomeFeedClient
 import dev.brahmkshatriya.echo.common.clients.LibraryFeedClient
 import dev.brahmkshatriya.echo.common.clients.LikeClient
+import dev.brahmkshatriya.echo.common.clients.SaveClient
+import dev.brahmkshatriya.echo.common.clients.FollowClient
 import dev.brahmkshatriya.echo.common.clients.LyricsClient
 import dev.brahmkshatriya.echo.common.clients.LoginClient
 import dev.brahmkshatriya.echo.common.clients.PlaylistClient
@@ -25,6 +27,7 @@ import dev.brahmkshatriya.echo.extension.clients.YandexMusicArtistClient
 import dev.brahmkshatriya.echo.extension.clients.YandexMusicHomeClient
 import dev.brahmkshatriya.echo.extension.clients.YandexMusicLibraryClient
 import dev.brahmkshatriya.echo.extension.clients.YandexMusicLikeClient
+import dev.brahmkshatriya.echo.extension.clients.YandexMusicSaveClient
 import dev.brahmkshatriya.echo.extension.clients.YandexMusicLyricsClient
 import dev.brahmkshatriya.echo.extension.clients.YandexMusicLoginClient
 import dev.brahmkshatriya.echo.extension.clients.YandexMusicPlaylistClient
@@ -43,6 +46,8 @@ class YandexMusicExtension private constructor(private val clients: Clients) :
     HomeFeedClient by clients.home,
     LibraryFeedClient by clients.library,
     LikeClient by clients.like,
+    SaveClient by clients.save,
+    FollowClient by clients.save,
     LoginClient.CustomInput by clients.login,
     WebViewClientProvider by clients.login,
     LyricsClient by clients.lyrics,
@@ -78,6 +83,7 @@ class YandexMusicExtension private constructor(private val clients: Clients) :
         val album = YandexMusicAlbumClient(api, session, queueButtons)
         val artist = YandexMusicArtistClient(api, session, queueButtons)
         val library = YandexMusicLibraryClient(api, session, queueButtons)
+        val save = YandexMusicSaveClient(api, session)
         val like = YandexMusicLikeClient(api, session)
         val login = YandexMusicLoginClient(api, session, YandexMusicDeviceAuth(http))
         val lyrics = YandexMusicLyricsClient(api, session)

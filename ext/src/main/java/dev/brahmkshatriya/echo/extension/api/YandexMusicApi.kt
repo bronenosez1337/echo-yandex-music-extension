@@ -124,6 +124,19 @@ internal class YandexMusicApi(private val http: OkHttpClient) {
         }
     }
 
+    enum class SavedKind(val path: String, val field: String, val objectKey: String) {
+        ALBUM("albums", "album-ids", "album"),
+        ARTIST("artists", "artist-ids", "artist"),
+        PLAYLIST("playlists", "playlist-ids", "playlist"),
+    }
+
+    suspend fun setSaved(token: String, uid: String, kind: SavedKind, id: String, save: Boolean): Boolean {
+        val action = if (save) "add-multiple" else "remove"
+        val url = endpoint("users", uid, "likes", kind.path, action).build()
+        val request = request(token, url).post(FormBody.Builder().add(kind.field, id).build()).build()
+        return result(request, "update saved ${kind.path}") == kotlinx.serialization.json.JsonPrimitive(true)
+    }
+
     suspend fun tracks(token: String, ids: List<String>): JsonArray = libraryResult(
         request(token, endpoint("tracks").build()).post(trackIds(ids.joinToString(","))).build(),
         logPath = "/tracks",
