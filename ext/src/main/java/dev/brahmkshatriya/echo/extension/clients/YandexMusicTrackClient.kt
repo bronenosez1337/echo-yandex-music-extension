@@ -7,6 +7,7 @@ import dev.brahmkshatriya.echo.common.models.Streamable
 import dev.brahmkshatriya.echo.common.models.Track
 import dev.brahmkshatriya.echo.extension.FckCensor
 import dev.brahmkshatriya.echo.extension.YandexMusicPlayback
+import dev.brahmkshatriya.echo.extension.YandexMusicVideoShot
 import kotlinx.coroutines.CancellationException
 
 internal class YandexMusicTrackClient(
@@ -29,7 +30,10 @@ internal class YandexMusicTrackClient(
         }
         val streams = listOfNotNull(alternative?.takeIf { fckCensor.enabled() }) + originals
         check(streams.isNotEmpty()) { "No full-length streams available for this track" }
-        return track.copy(isPlayable = Track.Playable.Yes, streamables = streams,
+        val background = if (isDownload) null else YandexMusicVideoShot.background(
+            track.id, track.extras[YandexMusicVideoShot.EXTRA],
+        )
+        return track.copy(isPlayable = Track.Playable.Yes, streamables = streams + listOfNotNull(background),
             isLikeable = session.canLikeTracks)
     }
 
@@ -37,6 +41,7 @@ internal class YandexMusicTrackClient(
         streamable: Streamable,
         isDownload: Boolean,
     ): Streamable.Media {
+        if (streamable.type == Streamable.MediaType.Background) return YandexMusicVideoShot.resolve(streamable)
         if (!streamable.id.startsWith(FckCensor.PREFIX)) {
             return playback.resolve(session.playbackToken(), streamable)
         }

@@ -44,6 +44,8 @@ You only need to sign in to like tracks and view **Liked Tracks**; the extension
 
 Lyrics are available in the Echo player after you sign in, if Yandex Music provides them for the track and your account.
 
+If Yandex Music provides a video shot for a track, Echo can display it as a muted background without changing the audio stream.
+
 ## Acknowledgments
 
 - Thanks to [MarshalX](https://github.com/MarshalX) and the [yandex-music-api](https://github.com/MarshalX/yandex-music-api) contributors for documenting the Yandex Music API and providing usage examples.

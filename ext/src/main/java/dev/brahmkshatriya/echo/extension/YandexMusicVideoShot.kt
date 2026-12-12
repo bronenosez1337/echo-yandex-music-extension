@@ -1,0 +1,22 @@
+package dev.brahmkshatriya.echo.extension
+
+import dev.brahmkshatriya.echo.common.models.Streamable
+import dev.brahmkshatriya.echo.common.models.Streamable.Media.Companion.toBackgroundMedia
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
+
+internal object YandexMusicVideoShot {
+    const val EXTRA = "yandexBackgroundVideo"
+
+    fun url(value: String?): String? = value?.trim()?.takeIf { it.isNotEmpty() }
+        ?.let { if ("://" in it) it else "https://${it.removePrefix("//")}" }
+        ?.toHttpUrlOrNull()?.takeIf {
+            it.isHttps && it.username.isEmpty() && it.password.isEmpty()
+        }?.toString()
+
+    fun background(trackId: String, value: String?): Streamable? = url(value)?.let {
+        Streamable.background("yandex-video:$trackId", 0, "Видеошот", mapOf(EXTRA to it))
+    }
+
+    fun resolve(stream: Streamable): Streamable.Media.Background =
+        requireNotNull(url(stream.extras[EXTRA])) { "Missing Yandex Music video shot" }.toBackgroundMedia()
+}

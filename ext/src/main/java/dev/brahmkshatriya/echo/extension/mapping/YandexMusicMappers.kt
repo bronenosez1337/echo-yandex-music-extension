@@ -8,6 +8,7 @@ import dev.brahmkshatriya.echo.common.models.Playlist
 import dev.brahmkshatriya.echo.common.models.QuickSearchItem
 import dev.brahmkshatriya.echo.common.models.Track
 import dev.brahmkshatriya.echo.common.models.User
+import dev.brahmkshatriya.echo.extension.YandexMusicVideoShot
 import dev.brahmkshatriya.echo.extension.clients.YandexMusicShareClient
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -101,6 +102,8 @@ internal fun JsonObject.toSearchTrack(isLikeable: Boolean, albumContext: Album? 
         isSaveable = false,
         isLikeable = isLikeable,
         isHideable = false,
+        extras = YandexMusicVideoShot.url(text("backgroundVideoUri"))
+            ?.let { mapOf(YandexMusicVideoShot.EXTRA to it) }.orEmpty(),
         isShareable = YandexMusicShareClient.numericId(id.substringBefore(':')) != null,
     )
 }
