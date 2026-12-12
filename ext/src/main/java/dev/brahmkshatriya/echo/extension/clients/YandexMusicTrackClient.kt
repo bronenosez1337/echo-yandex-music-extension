@@ -8,14 +8,33 @@ import dev.brahmkshatriya.echo.common.models.Track
 import dev.brahmkshatriya.echo.extension.FckCensor
 import dev.brahmkshatriya.echo.extension.YandexMusicPlayback
 import dev.brahmkshatriya.echo.extension.YandexMusicVideoShot
+import dev.brahmkshatriya.echo.extension.YandexMusicClipPlayback
+import dev.brahmkshatriya.echo.extension.api.YandexMusicApi
+import dev.brahmkshatriya.echo.extension.mapping.obj
+import dev.brahmkshatriya.echo.extension.mapping.text
+import kotlinx.serialization.json.JsonObject
 import kotlinx.coroutines.CancellationException
 
 internal class YandexMusicTrackClient(
     private val session: YandexMusicSession,
     private val playback: YandexMusicPlayback,
     private val fckCensor: FckCensor,
+    private val api: YandexMusicApi,
+    private val clips: YandexMusicClipPlayback,
 ) : TrackClient {
     override suspend fun loadTrack(track: Track, isDownload: Boolean): Track {
+        if (track.id.startsWith(YandexMusicClipPlayback.PREFIX)) {
+            if (track.isPlayable is Track.Playable.No) return track
+            val id = track.id.removePrefix(YandexMusicClipPlayback.PREFIX)
+            val playerId = track.extras[YandexMusicClipPlayback.PLAYER_ID]?.takeIf(YandexMusicClipPlayback::validPlayerId)
+                ?: api.clips(session.playbackToken(), id).firstNotNullOfOrNull {
+                    (it as? JsonObject)?.takeIf { clip ->
+                        clip.text("clipId") == id && clip.obj("contentRestrictions")?.text("available") != "false"
+                    }?.text("playerId")?.takeIf(YandexMusicClipPlayback::validPlayerId)
+                } ?: error("No Yandex video player identifier available for this clip")
+            return track.copy(streamables = listOf(Streamable.server(track.id, 0, "Yandex Music Video",
+                mapOf(YandexMusicClipPlayback.PLAYER_ID to playerId))))
+        }
         val alternative = if (!isDownload) fckCensor.url(track.id)?.let {
             Streamable.server(FckCensor.PREFIX + track.id, Int.MAX_VALUE, "FckCensor (GitHub)",
                 mapOf("trackId" to track.id))
@@ -41,6 +60,11 @@ internal class YandexMusicTrackClient(
         streamable: Streamable,
         isDownload: Boolean,
     ): Streamable.Media {
+        if (streamable.id.startsWith(YandexMusicClipPlayback.PREFIX)) {
+            return clips.resolve(requireNotNull(streamable.extras[YandexMusicClipPlayback.PLAYER_ID]) {
+                "Missing Yandex video player identifier"
+            }, session.playbackToken())
+        }
         if (streamable.type == Streamable.MediaType.Background) return YandexMusicVideoShot.resolve(streamable)
         if (!streamable.id.startsWith(FckCensor.PREFIX)) {
             return playback.resolve(session.playbackToken(), streamable)

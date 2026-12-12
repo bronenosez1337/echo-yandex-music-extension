@@ -8,6 +8,7 @@ import dev.brahmkshatriya.echo.common.models.Playlist
 import dev.brahmkshatriya.echo.common.models.QuickSearchItem
 import dev.brahmkshatriya.echo.common.models.Track
 import dev.brahmkshatriya.echo.common.models.User
+import dev.brahmkshatriya.echo.extension.YandexMusicClipPlayback
 import dev.brahmkshatriya.echo.extension.YandexMusicVideoShot
 import dev.brahmkshatriya.echo.extension.clients.YandexMusicShareClient
 import kotlinx.serialization.json.JsonArray
@@ -82,6 +83,28 @@ internal fun image(uri: String?) = uri?.takeIf { it.isNotBlank() }?.replace("%%"
     ?.toHttpUrlOrNull()?.takeIf { it.isHttps }?.toString()?.toImageHolder()
 
 internal fun JsonObject.obj(key: String) = get(key) as? JsonObject
+
+internal fun JsonObject.toSearchClip(): Track? {
+    val id = text("clipId")?.toLongOrNull()?.takeIf { it > 0 } ?: return null
+    val title = text("title")?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+    return Track(
+        id = "clip:$id",
+        title = title,
+        type = Track.Type.Video,
+        cover = image(text("thumbnail")) ?: image(obj("cover")?.text("uri")),
+        artists = searchArtists(),
+        duration = text("duration")?.toLongOrNull()?.takeIf { it in 0..Long.MAX_VALUE / 1000 }?.times(1000),
+        isExplicit = text("explicit") == "true",
+        isPlayable = if (obj("contentRestrictions")?.text("available") == "false")
+            Track.Playable.No("Clip unavailable") else Track.Playable.Yes,
+        extras = text("playerId")?.takeIf(YandexMusicClipPlayback::validPlayerId)
+            ?.let { mapOf(YandexMusicClipPlayback.PLAYER_ID to it) }.orEmpty(),
+        isRadioSupported = false,
+        isSaveable = false,
+        isLikeable = false,
+        isShareable = false,
+    )
+}
 
 internal fun JsonObject.toSearchTrack(isLikeable: Boolean, albumContext: Album? = null): Track? {
     val id = text("id")?.takeIf { it.isNotBlank() } ?: return null

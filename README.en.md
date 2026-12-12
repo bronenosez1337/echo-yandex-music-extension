@@ -24,6 +24,8 @@ In the **For You** tab, tap **My Wave** to start the default station. In **Wave 
 
 ## Search
 
+The Clips tab shows matching clips when Yandex Music returns them. Clip playback is experimental and depends on stream availability from the Yandex video player. Playback requires signing in to Yandex Music. Previews are not used in place of full clips.
+
 Before you enter a query, the **Search** tab offers **Explore**, with picks from Yandex Music, and **Podcasts**. Explore includes genre radio stations and tag-based collections of playlists, albums, and artists. New releases, genre radio, and tag groups are shown as horizontal shelves with up to six cards; tap the arrow to open the full section. Smart playlists are on the home screen in the **For You** tab.
 
 Liked Tracks appears as a list directly in the library. The extension loads metadata in batches of 50 and gives Echo the full queue for Play and Shuffle. Opening or refreshing the list fetches its current tracks and order, while recently loaded metadata is reused. Large collections may take longer to open the first time.

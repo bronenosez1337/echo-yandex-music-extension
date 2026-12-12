@@ -42,6 +42,11 @@ internal class YandexMusicApi(private val http: OkHttpClient) {
     ): JsonObject = result(request(token, url).build(), operation) as? JsonObject
         ?: error("Yandex Music returned no $missing")
 
+    suspend fun clips(token: String, id: String): JsonArray = result(
+        request(token, endpoint("clips").addQueryParameter("clipIds", id).build()).build(),
+        "clip details",
+    ) as? JsonArray ?: error("Invalid clip details response")
+
     suspend fun albums(token: String, ids: List<String>): JsonArray = result(
         request(token, endpoint("albums").build())
             .post(FormBody.Builder().add("album-ids", ids.joinToString(",")).build()).build(),

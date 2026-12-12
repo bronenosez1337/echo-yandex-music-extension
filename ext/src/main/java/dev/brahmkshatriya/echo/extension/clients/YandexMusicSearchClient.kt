@@ -11,6 +11,7 @@ import dev.brahmkshatriya.echo.extension.api.YandexMusicApi
 import dev.brahmkshatriya.echo.extension.mapping.obj
 import dev.brahmkshatriya.echo.extension.mapping.text
 import dev.brahmkshatriya.echo.extension.mapping.toQuickSearchItems
+import dev.brahmkshatriya.echo.extension.mapping.toSearchClip
 import dev.brahmkshatriya.echo.extension.mapping.toSearchAlbum
 import dev.brahmkshatriya.echo.extension.mapping.toSearchArtist
 import dev.brahmkshatriya.echo.extension.mapping.toSearchPlaylist
@@ -65,6 +66,7 @@ internal class YandexMusicSearchClient(
                     SearchType.ARTIST -> item.toSearchArtist()
                     SearchType.ALBUM -> item.toSearchAlbum()
                     SearchType.PLAYLIST -> item.toSearchPlaylist()
+                    SearchType.CLIP -> item.toSearchClip()
                 }
                 media?.let { Shelf.Item(it) }
             }
@@ -84,5 +86,6 @@ internal class YandexMusicSearchClient(
         ARTIST("artist", "artists", "Artists"),
         ALBUM("album", "albums", "Albums"),
         PLAYLIST("playlist", "playlists", "Playlists"),
+        CLIP("clip", "clips", "Клипы"),
     }
 }
