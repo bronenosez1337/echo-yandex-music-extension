@@ -18,13 +18,14 @@ import org.junit.Test
 class YandexMusicLibraryTest {
     @Test(timeout = 10000)
     fun loadsAllTracksInBatchesAndPreservesLibraryOrder() = runBlocking {
+        var likedIds = (1..120).toList()
         val requests = mutableListOf<String>()
         val http = OkHttpClient.Builder().addInterceptor { chain ->
             val request = chain.request()
             val path = request.url.encodedPath
             requests += path
             val result = when (path) {
-                "/users/1/likes/tracks" -> (1..120).joinToString(",", "{\"library\":{\"tracks\":[", "]}}") {
+                "/users/1/likes/tracks" -> likedIds.joinToString(",", "{\"library\":{\"tracks\":[", "]}}") {
                     """{"id":"$it","albumId":"9"}"""
                 }
                 "/tracks" -> {
@@ -45,7 +46,8 @@ class YandexMusicLibraryTest {
         val session = YandexMusicSession().apply {
             user = User("1", "Test", extras = mapOf(YandexMusicSession.TOKEN to "test"))
         }
-        val feed = YandexMusicLibraryClient(YandexMusicApi(http), session, Feed.Buttons.EMPTY)
+        val client = YandexMusicLibraryClient(YandexMusicApi(http), session, Feed.Buttons.EMPTY)
+        val feed = client
             .loadLibraryFeed().getPagedData(null)
         val expected = (1..120).map(Int::toString)
         assertEquals(expected, feed.buttons?.customTrackList?.map { it.id })
@@ -54,5 +56,21 @@ class YandexMusicLibraryTest {
         assertEquals(120, page.data.size)
         assertNull(page.continuation)
         assertEquals(listOf("/users/1/likes/tracks", "/tracks", "/tracks", "/tracks"), requests)
+        requests.clear()
+        val reopened = client.loadLibraryFeed().getPagedData(null)
+        assertEquals(expected, reopened.buttons?.customTrackList?.map { it.id })
+        assertEquals(listOf("/users/1/likes/tracks"), requests)
+
+        requests.clear()
+        likedIds = listOf(121, 3, 3, 1)
+        val refreshed = client.loadLibraryFeed().getPagedData(null)
+        assertEquals(likedIds.map(Int::toString), refreshed.buttons?.customTrackList?.map { it.id })
+        assertEquals(listOf("/users/1/likes/tracks", "/tracks"), requests)
+        assertEquals(4, refreshed.pagedData.loadPage(null).data.size)
+
+        requests.clear()
+        session.user = User("1", "Test", extras = mapOf(YandexMusicSession.TOKEN to "changed"))
+        client.loadLibraryFeed().getPagedData(null)
+        assertEquals(listOf("/users/1/likes/tracks", "/tracks"), requests)
     }
 }

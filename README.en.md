@@ -26,7 +26,7 @@ In the **For You** tab, tap **My Wave** to start the default station. In **Wave 
 
 Before you enter a query, the **Search** tab offers **Explore**, with picks from Yandex Music, and **Podcasts**. Explore includes genre radio stations and tag-based collections of playlists, albums, and artists. New releases, genre radio, and tag groups are shown as horizontal shelves with up to six cards; tap the arrow to open the full section. Smart playlists are on the home screen in the **For You** tab.
 
-When you open Liked Tracks, the extension loads metadata for the full list in batches. Play and Shuffle use the entire queue with track titles and available artwork. Large collections may take longer to open. The list supports search and sorting; playback buttons still use the full queue.
+Liked Tracks appears as a list directly in the library. The extension loads metadata in batches of 50 and gives Echo the full queue for Play and Shuffle. Opening or refreshing the list fetches its current tracks and order, while recently loaded metadata is reused. Large collections may take longer to open the first time.
 
 Use the Echo menu to save or remove albums and playlists owned by others. Your own playlists are already in My Playlists and do not need to be saved again. You can also follow and unfollow artists in Echo; followed artists appear in the Artists tab. Changes sync with Yandex Music.
 
