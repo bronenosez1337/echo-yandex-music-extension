@@ -1,6 +1,6 @@
 package dev.brahmkshatriya.echo.extension
 
-import dev.brahmkshatriya.echo.common.models.Streamable
+import dev.brahmkshatriya.echo.extension.api.YandexMusicClipApi
 import dev.brahmkshatriya.echo.common.models.Track
 import dev.brahmkshatriya.echo.extension.mapping.toSearchClip
 import kotlinx.serialization.json.Json
@@ -17,7 +17,7 @@ class YandexMusicClipTest {
         assertEquals(
             "array(2)[object(1){options:array(1)[object(3){quality:number,url:string,otherFields:1}]}," +
                 "object(1){options:array(0)[]}]",
-            YandexMusicClipPlayback.streamShape(response),
+            YandexMusicClipApi.streamShape(response),
         )
     }
     @Test fun diagnosticsOnlyShowsCountsAndAllowlistedFormats() {
@@ -29,15 +29,15 @@ class YandexMusicClipTest {
         assertEquals(
             "json=true content=true streams=3 streamUrls=2 contentUrl=true " +
                 "urlFormats=dash,hls,unknown declaredFormats=dash,unknown",
-            YandexMusicClipPlayback.diagnostics(response),
+            YandexMusicClipApi.diagnostics(response),
         )
         assertEquals(
             "json=false content=false streams=0 streamUrls=0 contentUrl=false urlFormats=none declaredFormats=none",
-            YandexMusicClipPlayback.diagnostics(null),
+            YandexMusicClipApi.diagnostics(null),
         )
     }
     @Test fun buildsNativePlayerRequestWithoutCookies() {
-        val request = YandexMusicClipPlayback.playerRequest("12345", "test-token")
+        val request = YandexMusicClipApi.playerRequest("12345", "test-token")
         assertEquals("GET", request.method)
         assertEquals("frontend.vh.yandex.ru", request.url.host)
         assertEquals("/player/12345.json", request.url.encodedPath)
@@ -71,10 +71,10 @@ class YandexMusicClipTest {
              {"url":"https://video.example/full.mpd"},{"url":"http://video.example/no.mp4"}],
              "content_url":"https://video.example/full.m3u8"}}}
         """).jsonObject
-        val items = YandexMusicClipPlayback.sources(json)
-        assertEquals(listOf(Streamable.SourceType.HLS, Streamable.SourceType.DASH), items.map { it.type })
-        assertTrue(items.all { it.isVideo && it.request.headers.isEmpty() })
-        assertTrue(YandexMusicClipPlayback.sources(Json.parseToJsonElement("""
+        val items = YandexMusicClipApi.sources(json)
+        assertEquals(listOf("hls", "dash"), items.map { it.format })
+        assertEquals(2, items.size)
+        assertTrue(YandexMusicClipApi.sources(Json.parseToJsonElement("""
             {"content":{"previewUrl":"https://video.example/preview.mp4"}}
         """).jsonObject).isEmpty())
     }

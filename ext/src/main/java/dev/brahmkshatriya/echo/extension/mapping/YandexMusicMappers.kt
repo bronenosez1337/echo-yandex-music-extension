@@ -85,6 +85,7 @@ internal fun image(uri: String?) = uri?.takeIf { it.isNotBlank() }?.replace("%%"
 internal fun JsonObject.obj(key: String) = get(key) as? JsonObject
 
 internal fun JsonObject.toSearchClip(): Track? {
+    // Artist-clip block responses may use `id` and omit `playerId`; /clips hydrates it on playback.
     val id = text("clipId")?.toLongOrNull()?.takeIf { it > 0 } ?: return null
     val title = text("title")?.trim()?.takeIf { it.isNotEmpty() } ?: return null
     return Track(

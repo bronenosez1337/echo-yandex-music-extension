@@ -15,8 +15,12 @@ import dev.brahmkshatriya.echo.extension.mapping.text
 import dev.brahmkshatriya.echo.extension.mapping.toSearchAlbum
 import dev.brahmkshatriya.echo.extension.mapping.toSearchArtist
 import dev.brahmkshatriya.echo.extension.mapping.toSearchTrack
+import dev.brahmkshatriya.echo.extension.mapping.toSearchClip
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
+import kotlinx.coroutines.CancellationException
+import kotlinx.serialization.SerializationException
+import java.io.IOException
 
 internal class YandexMusicArtistClient(
     private val api: YandexMusicApi,
@@ -44,6 +48,7 @@ internal class YandexMusicArtistClient(
             .mapNotNull { (it as? JsonObject)?.toSearchTrack(session.canLikeTracks) }
         val albums = (data["albums"] as? JsonArray).orEmpty()
             .mapNotNull { (it as? JsonObject)?.toSearchAlbum() }
+        val (clips, clipsFeed) = artistClips(artist.id)
         return PagedData.Single<Shelf> {
             buildList {
                 val allTracks = artistSection(artist.id, false)
@@ -55,6 +60,7 @@ internal class YandexMusicArtistClient(
                 val allAlbums = artistSection(artist.id, true)
                 if (albums.isEmpty()) add(Shelf.Category("artist-discography", "Альбомы", feed = allAlbums))
                 else add(Shelf.Lists.Items("artist-albums", "Альбомы", albums.sortedByDescending { it.releaseDate?.year }.take(8), more = allAlbums))
+                if (clips.isNotEmpty()) add(Shelf.Lists.Items("artist-clips", "Клипы", clips.take(8), more = clipsFeed))
             }
         }.toFeed(Feed.Buttons.EMPTY)
     }
@@ -97,6 +103,35 @@ internal class YandexMusicArtistClient(
         }
     }
 
+    private suspend fun artistClips(id: String): Pair<List<Track>, Feed<Shelf>?> {
+        val token = session.token ?: return emptyList<Track>() to null
+        val clips = try {
+            val result = api.artistClips(token, id)
+            (result["items"] as? JsonArray).orEmpty().mapNotNull { row ->
+                val data = (row as? JsonObject)?.obj("data") ?: return@mapNotNull null
+                val clip = data.obj("clip") ?: return@mapNotNull null
+                // In this endpoint, clip.id is the clip ID; normalize it without treating arbitrary media IDs as clips.
+                val normalizedClip = if (clip["clipId"] == null && clip["id"] != null) JsonObject(clip + ("clipId" to clip["id"]!!)) else clip
+                val track = normalizedClip.toSearchClip() ?: return@mapNotNull null
+                val artists = (data["artists"] as? JsonArray).orEmpty()
+                    .mapNotNull { (it as? JsonObject)?.toSearchArtist() }
+                if (artists.isEmpty()) track else track.copy(artists = artists)
+            }.distinctBy { it.id }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: IOException) {
+            emptyList()
+        } catch (_: SerializationException) {
+            emptyList()
+        } catch (_: IllegalStateException) {
+            emptyList()
+        }
+        if (clips.isEmpty()) return emptyList<Track>() to null
+        val feed = Feed(emptyList()) {
+            Feed.Data(PagedData.Single<Shelf> { clips.map { Shelf.Item(it) } }, queueButtons)
+        }
+        return clips to feed
+    }
     private suspend fun artistBriefInfo(id: String): JsonObject {
         val token = session.token
             ?: error("Sign in to Yandex Music to open artists")

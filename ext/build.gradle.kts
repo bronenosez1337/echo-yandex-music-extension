@@ -22,6 +22,25 @@ kotlin {
     jvmToolchain(17)
 }
 
+// Published extensions are built with assembleDebug too; diagnostics are opt-in.
+val clipDiagnostics = providers.gradleProperty("clipDiagnostics").map { it == "true" }.orElse(false)
+val clipDiagnosticsSources = layout.buildDirectory.dir("generated/sources/clipDiagnostics/kotlin")
+val generateClipDiagnostics = tasks.register("generateClipDiagnostics") {
+    inputs.property("enabled", clipDiagnostics)
+    outputs.dir(clipDiagnosticsSources)
+    doLast {
+        val file = clipDiagnosticsSources.get().file("ClipDiagnosticsConfig.kt").asFile
+        file.parentFile.mkdirs()
+        file.writeText(
+            "package dev.brahmkshatriya.echo.extension.api\n\n" +
+                "internal const val CLIP_DIAGNOSTICS_ENABLED = ${clipDiagnostics.get()}\n"
+        )
+    }
+}
+kotlin.sourceSets.named("main") {
+    kotlin.srcDir(files(clipDiagnosticsSources).builtBy(generateClipDiagnostics))
+}
+
 // Extension properties goto `gradle.properties` to set values
 
 val extType: String by project

@@ -98,6 +98,6 @@ class YandexMusicExtension private constructor(private val clients: Clients) :
         val lyrics = YandexMusicLyricsClient(api, session)
         val search = YandexMusicSearchClient(api, session, queueButtons)
         val fckCensor = FckCensor()
-        val track = YandexMusicTrackClient(session, YandexMusicPlayback(http), fckCensor, api, YandexMusicClipPlayback(http))
+        val track = YandexMusicTrackClient(session, YandexMusicPlayback(http), fckCensor, api, YandexMusicClipPlayback(api.clipPlayer))
     }
 }

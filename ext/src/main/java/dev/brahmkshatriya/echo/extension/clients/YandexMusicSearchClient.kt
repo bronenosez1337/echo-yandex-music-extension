@@ -24,7 +24,7 @@ internal class YandexMusicSearchClient(
     private val session: YandexMusicSession,
     private val queueButtons: Feed.Buttons,
 ) : QuickSearchClient {
-    private val browse = YandexMusicSearchBrowse(api, session)
+    private val browse = YandexMusicSearchBrowse(api, session, queueButtons)
 
     override suspend fun quickSearch(query: String): List<QuickSearchItem> {
         val part = query.trim()

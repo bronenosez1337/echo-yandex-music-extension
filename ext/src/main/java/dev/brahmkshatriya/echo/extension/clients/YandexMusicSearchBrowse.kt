@@ -19,13 +19,48 @@ import java.io.IOException
 internal class YandexMusicSearchBrowse(
     private val api: YandexMusicApi,
     private val session: YandexMusicSession,
+    private val queueButtons: Feed.Buttons,
 ) {
-    fun feed(): Feed<Shelf> = Feed(listOf(Tab("explore", "Обзор"), Tab("podcasts", "Подкасты"))) { tab ->
+    fun feed(): Feed<Shelf> = Feed(
+        listOf(Tab("explore", "Обзор"), Tab("podcasts", "Подкасты"), Tab("clips", "Клипы")),
+    ) { tab ->
+        if (tab?.id == "clips") return@Feed clipRecommendations()
         Feed.Data(PagedData.Single {
             val token = session.token ?: return@Single listOf(Shelf.Category("browse-sign-in", "Войдите в Яндекс Музыку"))
             val shelves = if (tab?.id == "podcasts") optional { podcasts(token) }.orEmpty() else explore(token)
             shelves.ifEmpty { listOf(Shelf.Category("browse-empty", "Нет доступных подборок")) }
         }, Feed.Buttons.EMPTY)
+    }
+
+    private fun clipRecommendations(): Feed.Data<Shelf> {
+        val token = session.token ?: return Feed.Data(PagedData.Single<Shelf> {
+            listOf(Shelf.Category("browse-sign-in", "Войдите в Яндекс Музыку"))
+        }, Feed.Buttons.EMPTY)
+        val epoch = session.accountEpoch
+        val size = 30
+        return Feed.Data(PagedData.Continuous<Shelf> { continuation ->
+            check(session.accountEpoch == epoch) { "Reopen clip recommendations after changing accounts" }
+            var page = continuation?.toInt() ?: 0
+            while (true) {
+                val result = api.recommendedClips(token, page, size)
+                check(session.accountEpoch == epoch) { "Reopen clip recommendations after changing accounts" }
+                val rows = result["clips"] as? JsonArray ?: error("Yandex Music returned no clip list")
+                val clips = rows.mapNotNull { (it as? JsonObject)?.toSearchClip() }.distinctBy { it.id }
+                val pager = result.obj("pager")
+                val perPage = pager?.text("perPage")?.toIntOrNull()?.takeIf { it > 0 } ?: size
+                val total = pager?.text("total")?.toLongOrNull()?.takeIf { it >= 0 }
+                val more = rows.isNotEmpty() && (total?.let { (page + 1L) * perPage < it } ?: (rows.size >= perPage))
+                if (clips.isNotEmpty() || !more) {
+                    val shelves = if (continuation == null && clips.isEmpty()) {
+                        listOf(Shelf.Category("browse-clips-empty", "Нет рекомендованных клипов"))
+                    } else clips.map { Shelf.Item(it) }
+                    return@Continuous Page(shelves, if (more) (page + 1).toString() else null)
+                }
+                page++
+            }
+            @Suppress("UNREACHABLE_CODE")
+            Page(emptyList(), null)
+        }, queueButtons)
     }
 
     private suspend fun explore(token: String): List<Shelf> {

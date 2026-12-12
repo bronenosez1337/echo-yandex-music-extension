@@ -1,6 +1,7 @@
 package dev.brahmkshatriya.echo.extension.clients
 
 import dev.brahmkshatriya.echo.common.clients.HomeFeedClient
+import dev.brahmkshatriya.echo.common.helpers.Page
 import dev.brahmkshatriya.echo.common.helpers.PagedData
 import dev.brahmkshatriya.echo.common.models.Feed
 import dev.brahmkshatriya.echo.common.models.Shelf
@@ -21,27 +22,29 @@ internal class YandexMusicHomeClient(
     override suspend fun loadHomeFeed(): Feed<Shelf> = Feed(
         listOf(Tab("for-you", "Для вас"), Tab("chart", "Чарт")),
     ) { tab ->
-        Feed.Data(PagedData.Single {
-            if (tab?.id == "chart") {
-                val result = homeResult("landing3/chart")
-                val chart = result.obj("chart")
-                val tracks = chart?.homeTracks(session.canLikeTracks).orEmpty()
-                tracks.map { Shelf.Item(it) }
-            } else {
-                val result = homeResult("feed")
-                val playlists = result.objects("generatedPlaylists").mapNotNull { row ->
+        if (tab?.id == "chart") {
+            Feed.Data(PagedData.Single<Shelf> {
+                homeResult("landing3/chart").obj("chart")
+                    ?.homeTracks(session.canLikeTracks).orEmpty().map { Shelf.Item(it) }
+            }, queueButtons)
+        } else {
+            Feed.Data(forYouPages(), Feed.Buttons.EMPTY)
+        }
+    }
+
+    internal fun forYouPages(): PagedData<Shelf> = PagedData.Continuous { continuation ->
+        when (continuation) {
+            null -> Page(listOf(Shelf.Category("my-wave-header", "Моя Волна")) + wave.homeCards(), "playlists")
+            "playlists" -> {
+                val playlists = homeResult("feed").objects("generatedPlaylists").mapNotNull { row ->
                     row.obj("data")?.toSearchPlaylist(session.user?.id)
                         ?.let { it.copy(extras = it.extras + ("generated" to "true"), isShareable = false) }
                 }.distinctBy { it.id }
-                buildList {
-                    add(Shelf.Category("my-wave-header", "Моя Волна"))
-                    addAll(wave.homeCards())
-                    if (playlists.isNotEmpty()) {
-                        add(Shelf.Lists.Items("browse-smart", "Умные плейлисты", playlists))
-                    }
-                }
+                Page(if (playlists.isEmpty()) emptyList() else
+                    listOf(Shelf.Lists.Items("browse-smart", "Умные плейлисты", playlists)), null)
             }
-        }, if (tab?.id == "chart") queueButtons else Feed.Buttons.EMPTY)
+            else -> Page(emptyList(), null)
+        }
     }
 
     suspend fun homeResult(path: String): JsonObject {

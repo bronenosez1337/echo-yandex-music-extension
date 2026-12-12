@@ -5,6 +5,7 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import dev.brahmkshatriya.echo.extension.mapping.text
+import dev.brahmkshatriya.echo.extension.mapping.obj
 import okhttp3.FormBody
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrl
@@ -17,6 +18,7 @@ import javax.crypto.spec.SecretKeySpec
 
 internal class YandexMusicApi(private val http: OkHttpClient) {
     val rotor = YandexMusicRadioApi(http)
+    val clipPlayer = YandexMusicClipApi(http)
 
     private val base = "https://api.music.yandex.net/".toHttpUrl()
 
@@ -47,6 +49,17 @@ internal class YandexMusicApi(private val http: OkHttpClient) {
         "clip details",
     ) as? JsonArray ?: error("Invalid clip details response")
 
+    suspend fun recommendedClips(token: String, page: Int, pageSize: Int): JsonObject {
+        val url = endpoint("clips", "will", "like")
+            .addQueryParameter("page", page.toString())
+            .addQueryParameter("pageSize", pageSize.toString()).build()
+        val request = request(token, url)
+            .header("X-Yandex-Music-Client", "YandexMusicAndroid/24023621")
+            .header("Accept-Language", "ru").build()
+        return result(request, "recommended clips") as? JsonObject
+            ?: error("Yandex Music returned no clip recommendations")
+    }
+
     suspend fun albums(token: String, ids: List<String>): JsonArray = result(
         request(token, endpoint("albums").build())
             .post(FormBody.Builder().add("album-ids", ids.joinToString(",")).build()).build(),
@@ -55,6 +68,20 @@ internal class YandexMusicApi(private val http: OkHttpClient) {
 
     suspend fun artist(token: String, id: String) =
         getObject(token, endpoint("artists", id, "brief-info").build(), "artist")
+
+    suspend fun artistClips(token: String, id: String): JsonObject {
+        val request = request(token, endpoint("artists", id, "blocks", "artist-clips").build())
+            .header("X-Yandex-Music-Client", "YandexMusicAndroid/24023621")
+            .header("Accept-Language", "ru").build()
+        return http.newCall(request).await().use { response ->
+            if (!response.isSuccessful) error("Yandex Music artist clips failed (HTTP ${response.code})")
+            val body = Json.parseToJsonElement(response.body.string()) as? JsonObject
+                ?: error("Yandex Music returned invalid artist clips data")
+            // Web requests may omit the standard API envelope and return {items, pager} directly.
+            (body.obj("result") ?: body).takeIf { it["items"] is JsonArray }
+                ?: error("Yandex Music returned no artist clips list")
+        }
+    }
 
     suspend fun artistPage(token: String, id: String, albums: Boolean, page: Int, size: Int): JsonObject {
         val section = if (albums) "direct-albums" else "tracks"
