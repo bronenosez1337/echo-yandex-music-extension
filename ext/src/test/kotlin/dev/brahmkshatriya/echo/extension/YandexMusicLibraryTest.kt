@@ -73,4 +73,5 @@ class YandexMusicLibraryTest {
         client.loadLibraryFeed().getPagedData(null)
         assertEquals(listOf("/users/1/likes/tracks", "/tracks"), requests)
     }
+
 }

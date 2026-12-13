@@ -1,4 +1,4 @@
-package dev.brahmkshatriya.echo.extension.mapping
+﻿package dev.brahmkshatriya.echo.extension.mapping
 
 import dev.brahmkshatriya.echo.common.models.Album
 import dev.brahmkshatriya.echo.common.models.Artist
@@ -102,7 +102,7 @@ internal fun JsonObject.toSearchClip(): Track? {
             ?.let { mapOf(YandexMusicClipPlayback.PLAYER_ID to it) }.orEmpty(),
         isRadioSupported = false,
         isSaveable = false,
-        isLikeable = false,
+        isLikeable = true,
         isShareable = false,
     )
 }
