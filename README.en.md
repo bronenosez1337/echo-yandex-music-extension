@@ -24,7 +24,7 @@ In the **For You** tab, tap **My Wave** to start the default station. In **Wave 
 
 ## Search
 
-The extension UI (tabs, cards, settings, and the sign-in form) follows the active app locale: Russian for Russian locales, English for all others. Track and album titles and other content are not translated.
+The extension UI (tabs, cards, settings, and the sign-in form) follows the active app locale: Russian for Russian locales, English for all others. Requests built by the shared API request builder send `Accept-Language` and ask for content in the same language where Yandex Music supports it. The extension does not translate track or album titles returned by the service.
 
 Artist pages show an inline clips shelf below albums when Yandex Music provides clips. The Clips tab shows matching clips when Yandex Music returns them. Clip playback is experimental and depends on stream availability from the Yandex video player. Playback requires signing in to Yandex Music. Previews are not used in place of full clips.
 

@@ -12,8 +12,6 @@ import okhttp3.FormBody
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
-import dev.brahmkshatriya.echo.extension.api.YandexMusicRequests.withRussianLanguage
-import dev.brahmkshatriya.echo.extension.api.YandexMusicRequests.withYandexMusicClient
 import okhttp3.Request
 import javax.crypto.Mac
 import javax.crypto.spec.SecretKeySpec
@@ -50,8 +48,7 @@ internal class YandexMusicApi(private val http: OkHttpClient) {
             .addQueryParameter("page", page.toString())
             .addQueryParameter("pageSize", pageSize.toString()).build()
         val request = request(token, url)
-            .withYandexMusicClient()
-            .withRussianLanguage().build()
+            .build()
         return transport.result(request, "recommended clips") as? JsonObject
             ?: error("Yandex Music returned no clip recommendations")
     }
@@ -67,8 +64,7 @@ internal class YandexMusicApi(private val http: OkHttpClient) {
 
     suspend fun artistClips(token: String, id: String): JsonObject {
         val request = request(token, endpoint("artists", id, "blocks", "artist-clips").build())
-            .withYandexMusicClient()
-            .withRussianLanguage().build()
+            .build()
         val body = transport.json(request, "artist clips") as? JsonObject
             ?: error("Yandex Music returned invalid artist clips data")
         // Web requests may omit the standard API envelope and return {items, pager} directly.
@@ -160,8 +156,6 @@ internal class YandexMusicApi(private val http: OkHttpClient) {
         val body = """{"likedClips":{"allValuesRequired":true}}"""
             .toRequestBody("application/json".toMediaType())
         val request = request(token, endpoint("collection", "sync").build())
-            .withYandexMusicClient()
-            .withRussianLanguage()
             .post(body).build()
         val sync = transport.result(request, "liked clips sync", "/collection/sync") as? JsonObject
         val block = sync?.obj("values")?.obj("likedClips")
@@ -208,7 +202,7 @@ internal class YandexMusicApi(private val http: OkHttpClient) {
             .addQueryParameter("sign", lyricsSignature(trackId, timestamp))
             .build()
         val metadata = optionalResult(request(token, url)
-            .withYandexMusicClient().build(), "lyrics") as? JsonObject
+            .build(), "lyrics") as? JsonObject
         val downloadUrl = metadata?.text("downloadUrl")?.toHttpUrlOrNull()
             ?.takeIf { it.isHttps && it.username.isEmpty() && it.password.isEmpty() } ?: return null
         // The CDN URL is served separately; never send the account token to it.

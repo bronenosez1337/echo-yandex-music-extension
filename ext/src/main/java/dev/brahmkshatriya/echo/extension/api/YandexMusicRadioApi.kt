@@ -9,8 +9,6 @@ import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
-import dev.brahmkshatriya.echo.extension.api.YandexMusicRequests.withRussianLanguage
-import dev.brahmkshatriya.echo.extension.api.YandexMusicRequests.withYandexMusicClient
 import okhttp3.RequestBody.Companion.toRequestBody
 
 internal class YandexMusicRadioApi(private val transport: YandexMusicTransport) {
@@ -61,8 +59,6 @@ internal class YandexMusicRadioApi(private val transport: YandexMusicTransport) 
             if (waveSeed != null) addQueryParameter("seeds", waveSeed)
         }.build()
         val request = YandexMusicRequests.request(token, url)
-            .withYandexMusicClient()
-            .withRussianLanguage()
             .apply { if (body != null) post(body.toString().toRequestBody("application/json".toMediaType())) }
             .build()
         return transport.result(request, operation)

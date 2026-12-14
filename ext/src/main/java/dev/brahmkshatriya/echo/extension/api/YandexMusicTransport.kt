@@ -19,6 +19,9 @@ internal class YandexMusicTransport(private val http: OkHttpClient) {
         segments.forEach { addPathSegment(it) }
     }
 
+    suspend fun text(request: Request, operation: String): String =
+        execute(request, operation) { it.body.string() }
+
     suspend fun json(request: Request, operation: String): JsonElement =
         execute(request, operation) { decodeYandexJson(it.body.string()) }
 

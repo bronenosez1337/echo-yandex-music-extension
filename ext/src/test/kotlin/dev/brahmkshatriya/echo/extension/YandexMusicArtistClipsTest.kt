@@ -7,6 +7,7 @@ import dev.brahmkshatriya.echo.common.models.User
 import dev.brahmkshatriya.echo.extension.api.YandexMusicApi
 import dev.brahmkshatriya.echo.extension.clients.YandexMusicArtistClient
 import dev.brahmkshatriya.echo.extension.clients.YandexMusicSession
+import dev.brahmkshatriya.echo.extension.i18n.MenuLocalization
 import kotlinx.coroutines.runBlocking
 import okhttp3.OkHttpClient
 import okhttp3.Protocol
@@ -23,7 +24,7 @@ class YandexMusicArtistClipsTest {
             paths.add(request.url.encodedPath)
             if (request.url.encodedPath.endsWith("artist-clips")) {
                 assertEquals("YandexMusicAndroid/24023621", request.header("X-Yandex-Music-Client"))
-                assertEquals("ru", request.header("Accept-Language"))
+                assertEquals(MenuLocalization.languageCode(), request.header("Accept-Language"))
             }
             val body = when {
                 request.url.encodedPath.endsWith("brief-info") -> """{"result":{"artist":{"id":7,"name":"Artist","albums":[],"popularTracks":[]}}}"""

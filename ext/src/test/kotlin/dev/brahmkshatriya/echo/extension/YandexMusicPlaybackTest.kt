@@ -2,7 +2,12 @@ package dev.brahmkshatriya.echo.extension
 
 import dev.brahmkshatriya.echo.extension.playback.YandexMusicPlayback
 
+import dev.brahmkshatriya.echo.extension.i18n.MenuLocalization
+import kotlinx.coroutines.runBlocking
 import okhttp3.OkHttpClient
+import okhttp3.Protocol
+import okhttp3.Response
+import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -49,6 +54,42 @@ class YandexMusicPlaybackTest {
         val encrypted = playback.losslessCipher(key, 0).doFinal(clear)
         val decrypted = playback.losslessCipher(key, 32).doFinal(encrypted.copyOfRange(32, 64))
         org.junit.Assert.assertArrayEquals(clear.copyOfRange(32, 64), decrypted)
+    }
+
+    @Test
+    fun usesSharedApiHeadersAndResolvesMp3WhenLosslessIsUnavailable() = runBlocking {
+        val paths = mutableListOf<String>()
+        val http = OkHttpClient.Builder().addInterceptor { chain ->
+            val request = chain.request()
+            val path = request.url.encodedPath
+            paths.add(path)
+            val response = Response.Builder().request(request).protocol(Protocol.HTTP_1_1)
+            if (request.url.host == "api.music.yandex.net") {
+                assertEquals("OAuth test", request.header("Authorization"))
+                assertEquals(listOf(MenuLocalization.languageCode()), request.headers.values("Accept-Language"))
+            }
+            when (path) {
+                "/tracks/42/download-info" -> response.code(200).message("OK").body(
+                    """{"result":[{"codec":"mp3","preview":false,"bitrateInKbps":320,"downloadInfoUrl":"https://cdn.yandex.net/info"}]}""".toResponseBody(),
+                )
+                "/get-file-info" -> {
+                    assertEquals("YandexMusicAndroid/24023621", request.header("X-Yandex-Music-Client"))
+                    assertEquals("42", request.url.queryParameter("trackId"))
+                    assertEquals("lossless", request.url.queryParameter("quality"))
+                    response.code(404).message("Not Found").body("".toResponseBody())
+                }
+                "/info" -> {
+                    assertEquals(null, request.header("Authorization"))
+                    response.code(200).message("OK").body(xml("abc").toResponseBody())
+                }
+                else -> error("Unexpected playback route")
+            }.build()
+        }.build()
+        val client = YandexMusicPlayback(http)
+        val stream = client.qualities("test", "42").single()
+        assertEquals("mp3:42:320", stream.id)
+        client.resolve("test", stream)
+        assertEquals(listOf("/tracks/42/download-info", "/get-file-info", "/tracks/42/download-info", "/info"), paths)
     }
 
     private fun xml(ts: String) = """

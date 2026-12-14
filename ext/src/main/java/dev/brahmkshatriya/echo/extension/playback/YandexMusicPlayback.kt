@@ -10,8 +10,10 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
+import dev.brahmkshatriya.echo.extension.api.YandexMusicHttpFailure
+import dev.brahmkshatriya.echo.extension.api.YandexMusicPlaybackApi
+import dev.brahmkshatriya.echo.extension.api.YandexMusicTransport
 import okhttp3.HttpUrl
-import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -24,11 +26,12 @@ import javax.crypto.CipherInputStream
 import javax.crypto.spec.IvParameterSpec
 import java.io.StringReader
 import java.security.MessageDigest
-import javax.crypto.Mac
 import javax.crypto.spec.SecretKeySpec
 import javax.xml.parsers.DocumentBuilderFactory
 
 internal class YandexMusicPlayback(private val http: OkHttpClient) {
+    private val api = YandexMusicPlaybackApi(YandexMusicTransport(http))
+
     private data class Option(val bitrate: Int, val url: HttpUrl, val direct: Boolean)
 
     suspend fun qualities(token: String, trackId: String): List<Streamable> =
@@ -57,36 +60,16 @@ internal class YandexMusicPlayback(private val http: OkHttpClient) {
         val option = options(token, trackId).firstOrNull { it.bitrate == streamable.quality }
             ?: error("Selected streaming quality is no longer available")
         val url = if (option.direct) option.url else {
-            val request = Request.Builder().url(option.url).build()
-            signedUrl(read(request, "stream resolution"))
+            signedUrl(api.legacyDownloadInfo(option.url))
         }
         return url.toString().toServerMedia()
     }
 
     private suspend fun losslessFile(token: String, trackId: String): LosslessFile? {
-        val ts = System.currentTimeMillis() / 1000
-        val mac = Mac.getInstance("HmacSHA256").apply {
-            init(SecretKeySpec(FILE_INFO_SIGN_KEY.toByteArray(Charsets.UTF_8), algorithm))
-        }
-        val message = "$ts${trackId}lossless${FILE_CODECS.replace(",", "")}encraw"
-        val sign = java.util.Base64.getEncoder().withoutPadding().encodeToString(mac.doFinal(message.toByteArray(Charsets.UTF_8)))
-        val url = "https://api.music.yandex.net/get-file-info".toHttpUrl().newBuilder()
-            .addQueryParameter("ts", ts.toString())
-            .addQueryParameter("trackId", trackId)
-            .addQueryParameter("quality", "lossless")
-            .addQueryParameter("codecs", FILE_CODECS)
-            .addQueryParameter("transports", "encraw")
-            .addQueryParameter("sign", sign)
-            .build()
-        val request = Request.Builder().url(url)
-            .header("Authorization", "OAuth $token")
-            .header("X-Yandex-Music-Client", FILE_INFO_CLIENT)
-            .build()
         return try {
-            http.newCall(request).await().use { response ->
-                if (!response.isSuccessful) return unavailable("HTTP ${response.code}")
-                parseLosslessFile(response.body.string())
-            }
+            parseLosslessFile(api.fileInfo(token, trackId))
+        } catch (failure: YandexMusicHttpFailure) {
+            unavailable("HTTP ${failure.status}")
         } catch (_: IOException) {
             unavailable("network error")
         } catch (_: kotlinx.serialization.SerializationException) {
@@ -152,10 +135,7 @@ internal class YandexMusicPlayback(private val http: OkHttpClient) {
     }
 
     private suspend fun options(token: String, trackId: String): List<Option> {
-        val url = "https://api.music.yandex.net/tracks/".toHttpUrl().newBuilder()
-            .addPathSegment(trackId).addPathSegment("download-info").build()
-        val request = Request.Builder().url(url).header("Authorization", "OAuth $token").build()
-        val payload = Json.parseToJsonElement(read(request, "stream lookup")) as? JsonObject
+        val payload = Json.parseToJsonElement(api.downloadInfo(token, trackId)) as? JsonObject
         val rows = payload?.get("result") as? JsonArray ?: error("Yandex Music returned no stream list")
         return rows.mapNotNull { row ->
             val item = row as? JsonObject ?: return@mapNotNull null
@@ -167,12 +147,6 @@ internal class YandexMusicPlayback(private val http: OkHttpClient) {
             Option(bitrate, link, item.text("direct") == "true")
         }.distinctBy { it.bitrate }.sortedByDescending { it.bitrate }
     }
-
-    private suspend fun read(request: Request, operation: String): String =
-        http.newCall(request).await().use { response ->
-            check(response.isSuccessful) { "Yandex Music $operation failed (HTTP ${response.code})" }
-            response.body.string()
-        }
 
     internal fun signedUrl(xml: String): HttpUrl {
         require(!xml.contains("<!DOCTYPE")) { "Unexpected document type in stream response" }
@@ -204,10 +178,6 @@ internal class YandexMusicPlayback(private val http: OkHttpClient) {
 
     private companion object {
         val TS_SEGMENT = Regex("[A-Za-z0-9._~=-]+")
-        // Match the Android client and codec order used by the reference downloader.
-        const val FILE_CODECS = "flac,flac-mp4,mp3,aac,he-aac,aac-mp4,he-aac-mp4"
-        const val FILE_INFO_CLIENT = "YandexMusicAndroid/24023621"
-        const val FILE_INFO_SIGN_KEY = "p93jhgh689SBReK6ghtw62"
         const val SIGN_PREFIX = "XGRlBW9FXlekgbPrRHuSiA"
     }
 }

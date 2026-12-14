@@ -4,6 +4,7 @@ import dev.brahmkshatriya.echo.common.models.Feed
 import dev.brahmkshatriya.echo.common.models.Shelf
 import dev.brahmkshatriya.echo.common.models.User
 import dev.brahmkshatriya.echo.extension.api.YandexMusicApi
+import dev.brahmkshatriya.echo.extension.api.YandexMusicRequests
 import dev.brahmkshatriya.echo.extension.clients.YandexMusicHomeClient
 import dev.brahmkshatriya.echo.extension.clients.YandexMusicLibraryClient
 import dev.brahmkshatriya.echo.extension.clients.YandexMusicSearchClient
@@ -16,6 +17,7 @@ import okhttp3.OkHttpClient
 import okhttp3.Protocol
 import okhttp3.Response
 import okhttp3.ResponseBody.Companion.toResponseBody
+import okhttp3.HttpUrl.Companion.toHttpUrl
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -55,6 +57,9 @@ class MenuLocalizationTest {
         try {
             for ((tag, russian) in listOf("ru-RU" to true, "ru-KZ" to true, "en-US" to false, "de-DE" to false)) {
                 Locale.setDefault(Locale.forLanguageTag(tag))
+                val request = YandexMusicRequests.request("test-token", "https://example.com/".toHttpUrl()).build()
+                assertEquals(tag, if (russian) "ru" else "en", request.header("Accept-Language"))
+                assertEquals(tag, listOf("YandexMusicAndroid/24023621"), request.headers.values("X-Yandex-Music-Client"))
                 val searchTabs = search.loadSearchFeed("query").tabs
                 assertEquals(tag, listOf("track", "artist", "album", "playlist", "clip"), searchTabs.map { it.id })
                 assertEquals(tag, if (russian) listOf("Треки", "Артисты", "Альбомы", "Плейлисты", "Клипы")
@@ -83,10 +88,11 @@ class MenuLocalizationTest {
         for (withGenres in listOf(false, true)) {
             val api = YandexMusicApi(OkHttpClient.Builder().addInterceptor { chain ->
                 val request = chain.request()
+                assertEquals(listOf(if (russian) "ru" else "en"), request.headers.values("Accept-Language"))
                 val result = when (request.url.encodedPath) {
                     "/genres" -> if (withGenres) """[{"id":"rock","title":"Рок"}]""" else "[]"
                     "/landing3/metatags" -> """{"trees":[{"leaves":[{"tag":"mood","title":"Настроение"}]}]}"""
-                    "/landing3", "/landing3/new-releases" -> "{}"
+                    "/landing3", "/landing3/new-releases", "/metatags/mood/artists" -> "{}"
                     else -> error("Unexpected route")
                 }
                 Response.Builder().request(request).protocol(Protocol.HTTP_1_1).code(200).message("OK")
@@ -96,6 +102,7 @@ class MenuLocalizationTest {
                 user = User("1", "Test", extras = mapOf(YandexMusicSession.TOKEN to "test"))
             }
             val search = YandexMusicSearchClient(api, session, Feed.Buttons.EMPTY)
+            api.metatagPage("test-token", "mood", "artists", 0, 30)
             val shelves = search.loadSearchFeed("").getPagedData(null).pagedData.loadAll()
             assertEquals(listOf("browse-all-new-releases", "browse-genres", "browse-tag-tree:0"), shelves.map { it.id })
             assertEquals(

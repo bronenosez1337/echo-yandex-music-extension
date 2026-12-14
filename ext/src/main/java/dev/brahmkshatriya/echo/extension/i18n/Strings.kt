@@ -62,8 +62,11 @@ internal enum class TextKey(val en: String, val ru: String) {
 }
 
 internal object MenuLocalization {
+    fun languageCode(locale: Locale = Locale.getDefault()): String =
+        if (locale.language == "ru") "ru" else "en"
+
     fun text(key: TextKey, vararg args: Any, locale: Locale = Locale.getDefault()): String {
-        val template = if (locale.language == "ru") key.ru else key.en
+        val template = if (languageCode(locale) == "ru") key.ru else key.en
         return if (args.isEmpty()) template else String.format(Locale.ROOT, template, *args)
     }
 }
