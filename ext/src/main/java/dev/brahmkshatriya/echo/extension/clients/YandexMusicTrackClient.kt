@@ -5,10 +5,10 @@ import dev.brahmkshatriya.echo.common.models.Feed
 import dev.brahmkshatriya.echo.common.models.Shelf
 import dev.brahmkshatriya.echo.common.models.Streamable
 import dev.brahmkshatriya.echo.common.models.Track
-import dev.brahmkshatriya.echo.extension.FckCensor
-import dev.brahmkshatriya.echo.extension.YandexMusicPlayback
-import dev.brahmkshatriya.echo.extension.YandexMusicVideoShot
-import dev.brahmkshatriya.echo.extension.YandexMusicClipPlayback
+import dev.brahmkshatriya.echo.extension.playback.FckCensor
+import dev.brahmkshatriya.echo.extension.playback.YandexMusicPlayback
+import dev.brahmkshatriya.echo.extension.playback.YandexMusicVideoShot
+import dev.brahmkshatriya.echo.extension.playback.YandexMusicClipPlayback
 import dev.brahmkshatriya.echo.extension.api.YandexMusicApi
 import dev.brahmkshatriya.echo.extension.mapping.obj
 import dev.brahmkshatriya.echo.extension.mapping.text

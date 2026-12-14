@@ -1,4 +1,6 @@
-﻿package dev.brahmkshatriya.echo.extension
+package dev.brahmkshatriya.echo.extension
+
+import dev.brahmkshatriya.echo.extension.playback.YandexMusicVideoShot
 
 import dev.brahmkshatriya.echo.common.models.Streamable
 import dev.brahmkshatriya.echo.extension.mapping.toSearchTrack

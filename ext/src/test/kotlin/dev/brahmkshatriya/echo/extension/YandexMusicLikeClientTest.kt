@@ -54,4 +54,31 @@ class YandexMusicLikeClientTest {
         assertTrue(!client.isItemLiked(clip))
         assertEquals(listOf("/collection/sync", "/users/1/likes/clips/actions/add", "/collection/sync", "/users/1/likes/clips/actions/remove", "/collection/sync"), paths)
     }
+    @Test(timeout = 10000)
+    fun reusesTrackIndexUntilExpiryAndNeverAcrossAccounts() = runBlocking {
+        var now = 0L
+        val requests = mutableListOf<String>()
+        val http = OkHttpClient.Builder().addInterceptor { chain ->
+            val request = chain.request()
+            requests += request.url.encodedPath
+            val rows = if (request.url.encodedPath == "/users/1/likes/tracks") """[{"id":"42:7"}]""" else "[]"
+            Response.Builder().request(request).protocol(Protocol.HTTP_1_1).code(200).message("OK")
+                .body("""{"result":{"tracks":$rows}}""".toResponseBody()).build()
+        }.build()
+        val session = YandexMusicSession().apply {
+            user = User("1", "First", extras = mapOf(YandexMusicSession.TOKEN to "fixture-a"))
+        }
+        val client = YandexMusicLikeClient(YandexMusicApi(http), session) { now }
+        val track = Track(id = "42", title = "Track", isLikeable = true)
+        assertTrue(client.isItemLiked(track))
+        now = 4_999_999_999L
+        assertTrue(client.isItemLiked(track))
+        assertEquals(1, requests.size)
+        now++
+        assertTrue(client.isItemLiked(track))
+        assertEquals(2, requests.size)
+        session.user = User("2", "Second", extras = mapOf(YandexMusicSession.TOKEN to "fixture-b"))
+        assertTrue(!client.isItemLiked(track))
+        assertEquals(listOf("/users/1/likes/tracks", "/users/1/likes/tracks", "/users/2/likes/tracks"), requests)
+    }
 }

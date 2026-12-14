@@ -74,4 +74,37 @@ class YandexMusicLibraryTest {
         assertEquals(listOf("/users/1/likes/tracks", "/tracks"), requests)
     }
 
+    @Test(timeout = 10000)
+    fun hydratesLikedClipsInBatchesAndPreservesOrder() = runBlocking {
+        val batches = mutableListOf<List<String>>()
+        val http = OkHttpClient.Builder().addInterceptor { chain ->
+            val request = chain.request()
+            val result = when (request.url.encodedPath) {
+                "/collection/sync" -> {
+                    val rows = (1..53).map {
+                        if (it == 2) """{"clipId":"2","title":"Embedded"}""" else """{"clipId":"$it"}"""
+                    } + """{"clipId":"3"}"""
+                    """{"values":{"likedClips":{"values":{"liked":[${rows.joinToString(",")}]}}}}"""
+                }
+                "/clips" -> {
+                    val ids = requireNotNull(request.url.queryParameter("clipIds")).split(',')
+                    batches += ids
+                    ids.reversed().joinToString(",", "[", "]") { """{"clipId":"$it","title":"Clip $it"}""" }
+                }
+                else -> error("Unexpected request")
+            }
+            Response.Builder().request(request).protocol(Protocol.HTTP_1_1).code(200).message("OK")
+                .body("""{"result":$result}""".toResponseBody()).build()
+        }.build()
+        val session = YandexMusicSession().apply {
+            user = User("1", "Test", extras = mapOf(YandexMusicSession.TOKEN to "test"))
+        }
+        val client = YandexMusicLibraryClient(YandexMusicApi(http), session, Feed.Buttons.EMPTY)
+        val page = client.loadLibraryFeed().getPagedData(dev.brahmkshatriya.echo.common.models.Tab("CLIPS", "Clips"))
+            .pagedData.loadPage(null)
+        assertEquals((1..53).map { "clip:$it" }, page.data.map {
+            ((it as dev.brahmkshatriya.echo.common.models.Shelf.Item).media as dev.brahmkshatriya.echo.common.models.Track).id
+        })
+        assertEquals((1..53).filterNot { it == 2 }.map(Int::toString).chunked(50), batches)
+    }
 }

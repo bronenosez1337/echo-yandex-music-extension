@@ -1,6 +1,5 @@
 package dev.brahmkshatriya.echo.extension.api
 
-import dev.brahmkshatriya.echo.common.helpers.ContinuationCallback.Companion.await
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -8,18 +7,14 @@ import kotlinx.serialization.json.add
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
-import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import dev.brahmkshatriya.echo.extension.api.YandexMusicRequests.withRussianLanguage
 import dev.brahmkshatriya.echo.extension.api.YandexMusicRequests.withYandexMusicClient
 import okhttp3.RequestBody.Companion.toRequestBody
 
-internal class YandexMusicRadioApi(private val http: OkHttpClient) {
-    class HttpFailure(val status: Int, operation: String) :
-        IllegalStateException("Yandex Music $operation failed (HTTP $status)")
-
-    private val base = "https://api.music.yandex.net/rotor/".toHttpUrl()
+internal class YandexMusicRadioApi(private val transport: YandexMusicTransport) {
+    constructor(http: OkHttpClient) : this(YandexMusicTransport(http))
 
     suspend fun recommended(token: String) = call(token, "recommended stations", "stations", "dashboard")
 
@@ -62,8 +57,7 @@ internal class YandexMusicRadioApi(private val http: OkHttpClient) {
         token: String, operation: String, path: Array<out String>, waveSeed: String? = null,
         body: JsonObject? = null,
     ): JsonElement? {
-        val url = base.newBuilder().apply {
-            path.forEach { addPathSegment(it) }
+        val url = transport.endpoint("rotor", *path).apply {
             if (waveSeed != null) addQueryParameter("seeds", waveSeed)
         }.build()
         val request = YandexMusicRequests.request(token, url)
@@ -71,10 +65,7 @@ internal class YandexMusicRadioApi(private val http: OkHttpClient) {
             .withRussianLanguage()
             .apply { if (body != null) post(body.toString().toRequestBody("application/json".toMediaType())) }
             .build()
-        return http.newCall(request).await().use { response ->
-            if (!response.isSuccessful) throw HttpFailure(response.code, operation)
-            (decodeYandexJson(response.body.string()) as? JsonObject)?.get("result")
-                ?: error("Missing Yandex Music $operation result")
-        }
+        return transport.result(request, operation)
+            ?: error("Missing Yandex Music $operation result")
     }
 }

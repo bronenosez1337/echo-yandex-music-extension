@@ -44,10 +44,10 @@ internal class YandexMusicWaveScreen(
     private data class Choice(val title: String, val seed: String)
 
     private inner class Screen {
-        private val epoch = session.accountEpoch
-        private val settings = PagedData.Single { listOf(api.waveSettings(session.playbackToken())) }
+        private val account = session.snapshot
+        private val settings = PagedData.Single { listOf(api.waveSettings(account.requireToken())) }
         private val stations = PagedData.Single {
-            api.recommended(session.playbackToken()).recommendedStations().filter { it.id != WAVE }
+            api.recommended(account.requireToken()).recommendedStations().filter { it.id != WAVE }
         }
 
         fun overview(selected: Map<String, Choice>): Feed<Shelf> = feed {
@@ -95,7 +95,7 @@ internal class YandexMusicWaveScreen(
 
         private fun feed(load: suspend () -> List<Shelf>): Feed<Shelf> = Feed(emptyList()) {
             Feed.Data(PagedData.Single {
-                check(session.accountEpoch == epoch) { "Откройте «Мою волну» заново после смены аккаунта" }
+                check(session.accountEpoch == account.epoch) { "Откройте «Мою волну» заново после смены аккаунта" }
                 load()
             }, Feed.Buttons.EMPTY)
         }

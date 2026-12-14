@@ -33,10 +33,11 @@ internal class YandexMusicSearchBrowse(
     }
 
     private fun clipRecommendations(): Feed.Data<Shelf> {
-        val token = session.token ?: return Feed.Data(PagedData.Single<Shelf> {
+        val account = session.snapshot
+        val token = account.token ?: return Feed.Data(PagedData.Single<Shelf> {
             listOf(Shelf.Category("browse-sign-in", "Войдите в Яндекс Музыку"))
         }, Feed.Buttons.EMPTY)
-        val epoch = session.accountEpoch
+        val epoch = account.epoch
         val size = 30
         return Feed.Data(PagedData.Continuous<Shelf> { continuation ->
             check(session.accountEpoch == epoch) { "Reopen clip recommendations after changing accounts" }
@@ -143,8 +144,9 @@ internal class YandexMusicSearchBrowse(
             val section = tab?.id ?: tabs.first().id
             if (section == "children") return@Feed Feed.Data(PagedData.Single<Shelf> { children }, Feed.Buttons.EMPTY)
 
-            val token = session.token ?: error("Sign in to Yandex Music to browse")
-            val epoch = session.accountEpoch
+            val account = session.snapshot
+            val token = account.token ?: error("Sign in to Yandex Music to browse")
+            val epoch = account.epoch
             val limit = 30
             Feed.Data(PagedData.Continuous<Shelf> { continuation ->
                 check(session.accountEpoch == epoch) { "Reopen the category after changing accounts" }
@@ -192,8 +194,9 @@ internal class YandexMusicSearchBrowse(
     }
 
     private fun newReleases(): Feed<Shelf> = Feed(emptyList()) {
-        val token = session.token ?: error("Sign in to Yandex Music to browse new releases")
-        val epoch = session.accountEpoch
+        val account = session.snapshot
+        val token = account.token ?: error("Sign in to Yandex Music to browse new releases")
+        val epoch = account.epoch
         val ids = releaseIds(token)
         if (ids.isEmpty()) return@Feed Feed.Data(PagedData.Single {
             listOf<Shelf>(Shelf.Category("browse-new-releases-empty", "Нет новых релизов"))

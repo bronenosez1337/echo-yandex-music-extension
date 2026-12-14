@@ -21,26 +21,36 @@ internal class YandexMusicSession {
 
     private data class PlayedWaveTrack(val epoch: String, val seeds: List<String>, val id: String)
 
+    class AccountSnapshot(val user: User?, val epoch: String) {
+        val token: String? = user?.extras?.get(TOKEN)?.takeIf { it.isNotBlank() }
+
+        fun requireToken(message: String = "Sign in to Yandex Music to play tracks"): String =
+            token ?: error(message)
+    }
+
     @Volatile
-    var accountEpoch: String = UUID.randomUUID().toString()
+    var snapshot = AccountSnapshot(null, UUID.randomUUID().toString())
         private set
-    var user: User? = null
-        set(value) {
-            if (field?.id != value?.id || field?.extras?.get(TOKEN) != value?.extras?.get(TOKEN)) {
-                accountEpoch = UUID.randomUUID().toString()
-            }
-            field = value
+
+    val accountEpoch: String get() = snapshot.epoch
+    var user: User?
+        get() = snapshot.user
+        @Synchronized set(value) {
+            val previous = snapshot
+            val sameCredentials = previous.user?.id == value?.id &&
+                previous.token == value?.extras?.get(TOKEN)?.takeIf { it.isNotBlank() }
+            if (!sameCredentials) waveHistory.clear()
+            snapshot = AccountSnapshot(value, if (sameCredentials) previous.epoch else UUID.randomUUID().toString())
         }
-    val token: String? get() = user?.extras?.get(TOKEN)?.takeIf { it.isNotBlank() }
+    val token: String? get() = snapshot.token
     val canLikeTracks: Boolean get() = token != null
 
     fun requireAccount(errorMessage: String): Pair<String, String> {
-        val account = user ?: error(errorMessage)
-        val token = account.extras[TOKEN]?.takeIf { it.isNotBlank() } ?: error(errorMessage)
-        return account.id to token
+        val account = snapshot
+        return (account.user?.id ?: error(errorMessage)) to account.requireToken(errorMessage)
     }
 
-    fun playbackToken(): String = token ?: error("Sign in to Yandex Music to play tracks")
+    fun playbackToken(): String = snapshot.requireToken()
 
     companion object {
         const val TOKEN = "token"

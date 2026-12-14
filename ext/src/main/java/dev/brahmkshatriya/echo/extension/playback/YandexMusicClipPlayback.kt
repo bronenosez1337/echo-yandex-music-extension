@@ -1,4 +1,4 @@
-﻿package dev.brahmkshatriya.echo.extension
+package dev.brahmkshatriya.echo.extension.playback
 
 import dev.brahmkshatriya.echo.common.models.NetworkRequest.Companion.toGetRequest
 import dev.brahmkshatriya.echo.common.models.Streamable

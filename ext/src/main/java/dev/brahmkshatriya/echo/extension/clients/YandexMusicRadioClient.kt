@@ -39,14 +39,15 @@ internal class YandexMusicRadioClient(
     override suspend fun loadRadio(radio: Radio): Radio = radio
 
     override suspend fun loadTracks(radio: Radio): Feed<Track> {
-        val token = session.playbackToken()
+        val account = session.snapshot
+        val token = account.requireToken()
         val seeds = radioSeeds(radio)
-        val accountEpoch = session.accountEpoch
+        val accountEpoch = account.epoch
         val resume = radio.extras[RESUME]?.let { decodeResume(it) }
             ?.takeIf { it.seeds == seeds && it.accountEpoch == accountEpoch }
         val seedTrack = radio.id.takeIf { it.startsWith("track:") }?.substringAfter(':')?.substringBefore(':')
         return PagedData.Continuous<Track> { continuation ->
-            check(session.accountEpoch == accountEpoch && session.token == token) { "Restart the station after changing accounts" }
+            check(session.accountEpoch == accountEpoch) { "Restart the station after changing accounts" }
             val cursor = continuation?.let { Json.decodeFromString<RadioCursor>(it) } ?: resume?.cursor
             val pageNumber = if (continuation == null) 1 else checkNotNull(cursor).pageNumber + 1
             var queue = cursor?.queue.orEmpty()

@@ -66,8 +66,9 @@ internal class YandexMusicArtistClient(
     }
 
     private fun artistSection(id: String, albums: Boolean): Feed<Shelf> = Feed(emptyList()) {
-        val token = session.playbackToken()
-        val epoch = session.accountEpoch
+        val account = session.snapshot
+        val token = account.requireToken()
+        val epoch = account.epoch
         val size = 30
         val pages = PagedData.Continuous<Shelf> { continuation ->
             check(session.accountEpoch == epoch) { "Reopen the artist after changing accounts" }

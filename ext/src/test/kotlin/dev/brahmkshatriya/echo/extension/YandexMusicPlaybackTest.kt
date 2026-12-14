@@ -1,5 +1,7 @@
 package dev.brahmkshatriya.echo.extension
 
+import dev.brahmkshatriya.echo.extension.playback.YandexMusicPlayback
+
 import okhttp3.OkHttpClient
 import org.junit.Assert.assertEquals
 import org.junit.Test

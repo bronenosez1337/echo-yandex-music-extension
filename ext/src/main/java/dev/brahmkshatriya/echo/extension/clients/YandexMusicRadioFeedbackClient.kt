@@ -2,6 +2,7 @@ package dev.brahmkshatriya.echo.extension.clients
 
 import dev.brahmkshatriya.echo.common.models.Radio
 import dev.brahmkshatriya.echo.common.models.TrackDetails
+import dev.brahmkshatriya.echo.extension.api.YandexMusicHttpFailure
 import dev.brahmkshatriya.echo.extension.api.YandexMusicRadioApi
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -130,8 +131,9 @@ internal class YandexMusicRadioFeedbackClient(
     }
 
     private suspend fun send(key: PlaybackKey, type: String, playedSeconds: Double? = null): Boolean {
-        val token = session.token ?: return false
-        if (key.ref.accountEpoch != session.accountEpoch) return false
+        val account = session.snapshot
+        val token = account.token ?: return false
+        if (key.ref.accountEpoch != account.epoch) return false
         val timestamp = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", Locale.ROOT).apply {
             timeZone = TimeZone.getTimeZone("UTC")
         }.format(Date())
@@ -145,7 +147,7 @@ internal class YandexMusicRadioFeedbackClient(
                 false -> "not accepted"
                 null -> "timeout"
             }
-        } catch (failure: YandexMusicRadioApi.HttpFailure) {
+        } catch (failure: YandexMusicHttpFailure) {
             "HTTP ${failure.status}"
         } catch (cancelled: kotlinx.coroutines.CancellationException) {
             throw cancelled

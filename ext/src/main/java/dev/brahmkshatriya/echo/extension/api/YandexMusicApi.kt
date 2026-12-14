@@ -1,7 +1,6 @@
 package dev.brahmkshatriya.echo.extension.api
 
 import dev.brahmkshatriya.echo.common.helpers.ContinuationCallback.Companion.await
-import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonElement
@@ -11,7 +10,6 @@ import dev.brahmkshatriya.echo.extension.mapping.text
 import dev.brahmkshatriya.echo.extension.mapping.obj
 import okhttp3.FormBody
 import okhttp3.HttpUrl
-import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
 import dev.brahmkshatriya.echo.extension.api.YandexMusicRequests.withRussianLanguage
@@ -21,34 +19,29 @@ import javax.crypto.Mac
 import javax.crypto.spec.SecretKeySpec
 
 internal class YandexMusicApi(private val http: OkHttpClient) {
-    val rotor = YandexMusicRadioApi(http)
+    private val transport = YandexMusicTransport(http)
+    val rotor = YandexMusicRadioApi(transport)
     val clipPlayer = YandexMusicClipApi(http)
 
-    private val base = "https://api.music.yandex.net/".toHttpUrl()
-
-    private fun endpoint(vararg segments: String) = base.newBuilder().apply {
-        segments.forEach { addPathSegment(it) }
-    }
+    private fun endpoint(vararg segments: String) = transport.endpoint(*segments)
 
     private fun request(token: String, url: HttpUrl) = YandexMusicRequests.request(token, url)
 
-    private suspend fun result(request: Request, operation: String, logPath: String? = null, optionalHttp: Boolean = false) =
-        http.newCall(request).await().use { response ->
-            if (logPath != null) println("YandexMusicLibrary: ${request.method} $logPath HTTP ${response.code}")
-            if (!response.isSuccessful) {
-                if (optionalHttp) return@use null
-                error("Yandex Music $operation failed (HTTP ${response.code})")
-            }
-            (decodeYandexJson(response.body.string()) as? JsonObject)?.get("result")
-        }
+    private suspend fun optionalResult(request: Request, operation: String): JsonElement? = try {
+        transport.result(request, operation)
+    } catch (_: YandexMusicHttpFailure) {
+        null
+    }
 
     private suspend fun getObject(
         token: String, url: HttpUrl, operation: String, missing: String = "$operation result",
-    ): JsonObject = result(request(token, url).build(), operation) as? JsonObject
+    ): JsonObject = transport.result(request(token, url).build(), operation) as? JsonObject
         ?: error("Yandex Music returned no $missing")
 
-    suspend fun clips(token: String, id: String): JsonArray = result(
-        request(token, endpoint("clips").addQueryParameter("clipIds", id).build()).build(),
+    suspend fun clips(token: String, id: String): JsonArray = clips(token, listOf(id))
+
+    suspend fun clips(token: String, ids: List<String>): JsonArray = transport.result(
+        request(token, endpoint("clips").addQueryParameter("clipIds", ids.joinToString(",")).build()).build(),
         "clip details",
     ) as? JsonArray ?: error("Invalid clip details response")
 
@@ -59,11 +52,11 @@ internal class YandexMusicApi(private val http: OkHttpClient) {
         val request = request(token, url)
             .withYandexMusicClient()
             .withRussianLanguage().build()
-        return result(request, "recommended clips") as? JsonObject
+        return transport.result(request, "recommended clips") as? JsonObject
             ?: error("Yandex Music returned no clip recommendations")
     }
 
-    suspend fun albums(token: String, ids: List<String>): JsonArray = result(
+    suspend fun albums(token: String, ids: List<String>): JsonArray = transport.result(
         request(token, endpoint("albums").build())
             .post(FormBody.Builder().add("album-ids", ids.joinToString(",")).build()).build(),
         "album details",
@@ -76,14 +69,11 @@ internal class YandexMusicApi(private val http: OkHttpClient) {
         val request = request(token, endpoint("artists", id, "blocks", "artist-clips").build())
             .withYandexMusicClient()
             .withRussianLanguage().build()
-        return http.newCall(request).await().use { response ->
-            if (!response.isSuccessful) error("Yandex Music artist clips failed (HTTP ${response.code})")
-            val body = decodeYandexJson(response.body.string()) as? JsonObject
-                ?: error("Yandex Music returned invalid artist clips data")
-            // Web requests may omit the standard API envelope and return {items, pager} directly.
-            (body.obj("result") ?: body).takeIf { it["items"] is JsonArray }
-                ?: error("Yandex Music returned no artist clips list")
-        }
+        val body = transport.json(request, "artist clips") as? JsonObject
+            ?: error("Yandex Music returned invalid artist clips data")
+        // Web requests may omit the standard API envelope and return {items, pager} directly.
+        return (body.obj("result") ?: body).takeIf { it["items"] is JsonArray }
+            ?: error("Yandex Music returned no artist clips list")
     }
 
     suspend fun artistPage(token: String, id: String, albums: Boolean, page: Int, size: Int): JsonObject {
@@ -100,7 +90,7 @@ internal class YandexMusicApi(private val http: OkHttpClient) {
     suspend fun playlist(token: String, uid: String, kind: String) =
         getObject(token, endpoint("users", uid, "playlists", kind).build(), "playlist", "playlist")
 
-    suspend fun genres(token: String): JsonArray = result(
+    suspend fun genres(token: String): JsonArray = transport.result(
         request(token, endpoint("genres").build()).build(), "genres",
     ) as? JsonArray ?: error("Invalid genres response")
 
@@ -116,14 +106,14 @@ internal class YandexMusicApi(private val http: OkHttpClient) {
     suspend fun tags(token: String, id: String) =
         getObject(token, endpoint("tags", id, "playlist-ids").build(), "tag playlists")
 
-    suspend fun playlists(token: String, ids: List<String>): JsonArray = result(
+    suspend fun playlists(token: String, ids: List<String>): JsonArray = transport.result(
         request(token, endpoint("playlists", "list").build())
             .post(FormBody.Builder().add("playlist-ids", ids.joinToString(",")).build()).build(),
         "playlist details",
     ) as? JsonArray ?: error("Invalid playlist details response")
 
     suspend fun home(token: String, path: String) =
-        getObject(token, base.newBuilder().addPathSegments(path).build(), "home feed")
+        getObject(token, endpoint().addPathSegments(path).build(), "home feed")
 
     suspend fun search(token: String, text: String, type: String, page: Int) = getObject(
         token, endpoint("search").addQueryParameter("text", text).addQueryParameter("type", type)
@@ -132,12 +122,12 @@ internal class YandexMusicApi(private val http: OkHttpClient) {
 
     suspend fun suggestions(token: String, part: String): JsonArray {
         val url = endpoint("search", "suggest").addQueryParameter("part", part).build()
-        val result = result(request(token, url).build(), "suggestions", optionalHttp = true) as? JsonObject
+        val result = optionalResult(request(token, url).build(), "suggestions") as? JsonObject
         return result?.get("suggestions") as? JsonArray ?: JsonArray(emptyList())
     }
 
     suspend fun signIn(token: String): JsonObject {
-        val result = result(request(token, endpoint("account", "status").build()).build(), "sign-in")
+        val result = transport.result(request(token, endpoint("account", "status").build()).build(), "sign-in")
         return (result as? JsonObject)?.get("account") as? JsonObject
             ?: error("Yandex Music returned no account")
     }
@@ -162,9 +152,7 @@ internal class YandexMusicApi(private val http: OkHttpClient) {
         val action = if (shouldLike) "add-multiple" else "remove"
         val url = endpoint("users", uid, "likes", "tracks", action).build()
         val request = request(token, url).post(trackIds(trackId)).build()
-        http.newCall(request).await().use { response ->
-            check(response.isSuccessful) { "Yandex Music could not update liked tracks (HTTP ${response.code})" }
-        }
+        transport.requireSuccess(request, "update liked tracks")
     }
 
     suspend fun likedClips(token: String): JsonArray {
@@ -175,7 +163,7 @@ internal class YandexMusicApi(private val http: OkHttpClient) {
             .withYandexMusicClient()
             .withRussianLanguage()
             .post(body).build()
-        val sync = result(request, "liked clips sync", "/collection/sync") as? JsonObject
+        val sync = transport.result(request, "liked clips sync", "/collection/sync") as? JsonObject
         val block = sync?.obj("values")?.obj("likedClips")
             ?: error("Missing likedClips block in collection sync response")
         check(block["error"] == null || block["error"] == kotlinx.serialization.json.JsonNull) {
@@ -192,9 +180,7 @@ internal class YandexMusicApi(private val http: OkHttpClient) {
         val url = endpoint("users", uid, "likes", "clips", "actions", action).build()
         val body = """{"clips":[{"clipId":"$id"}]}""".toRequestBody("application/json".toMediaType())
         val request = request(token, url).post(body).build()
-        http.newCall(request).await().use { response ->
-            check(response.isSuccessful) { "Yandex Music could not update liked clip (HTTP ${response.code})" }
-        }
+        transport.requireSuccess(request, "update liked clip")
     }
     enum class SavedKind(val path: String, val field: String, val objectKey: String) {
         ALBUM("albums", "album-ids", "album"),
@@ -206,7 +192,7 @@ internal class YandexMusicApi(private val http: OkHttpClient) {
         val action = if (save) "add-multiple" else "remove"
         val url = endpoint("users", uid, "likes", kind.path, action).build()
         val request = request(token, url).post(FormBody.Builder().add(kind.field, id).build()).build()
-        return result(request, "update saved ${kind.path}") == kotlinx.serialization.json.JsonPrimitive(true)
+        return transport.result(request, "update saved ${kind.path}") == kotlinx.serialization.json.JsonPrimitive(true)
     }
 
     suspend fun tracks(token: String, ids: List<String>): JsonArray = libraryResult(
@@ -221,8 +207,8 @@ internal class YandexMusicApi(private val http: OkHttpClient) {
             .addQueryParameter("timeStamp", timestamp.toString())
             .addQueryParameter("sign", lyricsSignature(trackId, timestamp))
             .build()
-        val metadata = result(request(token, url)
-            .withYandexMusicClient().build(), "lyrics", optionalHttp = true) as? JsonObject
+        val metadata = optionalResult(request(token, url)
+            .withYandexMusicClient().build(), "lyrics") as? JsonObject
         val downloadUrl = metadata?.text("downloadUrl")?.toHttpUrlOrNull()
             ?.takeIf { it.isHttps && it.username.isEmpty() && it.password.isEmpty() } ?: return null
         // The CDN URL is served separately; never send the account token to it.
@@ -233,7 +219,7 @@ internal class YandexMusicApi(private val http: OkHttpClient) {
 
     private fun trackIds(ids: String) = FormBody.Builder().add("track-ids", ids).build()
 
-    private suspend fun libraryResult(request: Request, logPath: String? = null) = result(request, "library", logPath)
+    private suspend fun libraryResult(request: Request, logPath: String? = null) = transport.result(request, "library", logPath)
         ?: error("Yandex Music returned no library result")
 }
 

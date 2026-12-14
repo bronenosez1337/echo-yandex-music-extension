@@ -43,8 +43,10 @@ internal class YandexMusicLibraryClient(
         LibraryTab.entries.map { Tab(it.name, it.title) },
     ) { tab ->
         val type = LibraryTab.entries.firstOrNull { it.name == tab?.id } ?: LibraryTab.TRACKS
-        val epoch = session.accountEpoch
-        val (uid, token) = session.requireAccount("Sign in to Yandex Music to open the library")
+        val account = session.snapshot
+        val epoch = account.epoch
+        val token = account.requireToken("Sign in to Yandex Music to open the library")
+        val uid = checkNotNull(account.user).id
         if (type == LibraryTab.TRACKS) {
             val tracks = loadLikedTracks(epoch, uid, token)
             Feed.Data(PagedData.Single<Shelf> { tracks.map { Shelf.Item(it) } },
@@ -74,36 +76,32 @@ internal class YandexMusicLibraryClient(
     }
 
     private suspend fun loadLikedClips(epoch: String, token: String): List<Track> {
-        check(session.accountEpoch == epoch) { "Reopen liked clips after changing accounts" }
-        val rows = api.likedClips(token)
-        val tracks = mutableListOf<Track>()
-        val candidates = rows.mapNotNull { row ->
-            val item = row as? JsonObject ?: return@mapNotNull null
-            item.obj("clip") ?: item.obj("data")?.obj("clip") ?: item.obj("data") ?: item
+        fun checkAccount() = check(session.accountEpoch == epoch) { "Reopen liked clips after changing accounts" }
+        checkAccount()
+        val entries = api.likedClips(token).mapNotNull { row ->
+            val clip = (row as? JsonObject)?.likedClip() ?: return@mapNotNull null
+            val id = clip.likedClipId() ?: return@mapNotNull null
+            id to clip.toLibraryClip(id)
         }
-        val mapped = candidates.mapNotNull { clip ->
-            clip.normalizedClip()?.toSearchClip()?.copy(isLikeable = true)
-        }
-        tracks += mapped
-        val mappedIds = mapped.mapTo(mutableSetOf()) { it.id.removePrefix("clip:") }
-        val unresolvedIds = candidates.mapNotNull { clip ->
-            (clip.text("clipId") ?: clip.text("id") ?: clip.text("clip-id"))
-                ?.takeIf { it.toLongOrNull()?.let { n -> n > 0 } == true && it !in mappedIds }
-        }.distinct()
-        for (id in unresolvedIds) {
-            val full = api.clips(token, id).firstNotNullOfOrNull { row ->
-                (row as? JsonObject)?.takeIf { (it.text("clipId") ?: it.text("id")) == id }
+        val embedded = entries.mapNotNull { (id, clip) -> clip?.let { id to it } }.toMap()
+        val resolved = mutableMapOf<String, Track>()
+        val missing = entries.map { it.first }.distinct().filterNot(embedded::containsKey)
+        for (batch in missing.chunked(50)) {
+            checkAccount()
+            val expected = batch.toSet()
+            for (row in api.clips(token, batch)) {
+                val clip = row as? JsonObject ?: continue
+                val id = clip.likedClipId()?.takeIf { it in expected } ?: continue
+                clip.toLibraryClip(id)?.let { resolved[id] = it }
             }
-            full?.normalizedClip()?.toSearchClip()?.copy(isLikeable = true)?.let(tracks::add)
         }
-        check(session.accountEpoch == epoch) { "Reopen liked clips after changing accounts" }
-        return tracks.distinctBy { it.id }
+        checkAccount()
+        return entries.mapNotNull { (id, _) -> embedded[id] ?: resolved[id] }.distinctBy { it.id }
     }
 
-    private fun JsonObject.normalizedClip(): JsonObject {
-        val clipId = text("clipId") ?: text("id") ?: text("clip-id")
-        return if (this["clipId"] == null && clipId != null) JsonObject(this + ("clipId" to kotlinx.serialization.json.JsonPrimitive(clipId))) else this
-    }
+    private fun JsonObject.toLibraryClip(id: String): Track? =
+        JsonObject(this + ("clipId" to kotlinx.serialization.json.JsonPrimitive(id))).toSearchClip()
+
     private suspend fun loadLikedTracks(epoch: String, uid: String, token: String): List<Track> =
         likedMetadataLock.withLock {
             check(session.accountEpoch == epoch) { "Reopen liked tracks after changing accounts" }

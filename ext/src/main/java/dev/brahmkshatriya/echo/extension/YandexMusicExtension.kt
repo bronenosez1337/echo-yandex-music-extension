@@ -1,5 +1,9 @@
 package dev.brahmkshatriya.echo.extension
 
+import dev.brahmkshatriya.echo.extension.playback.FckCensor
+import dev.brahmkshatriya.echo.extension.playback.YandexMusicPlayback
+import dev.brahmkshatriya.echo.extension.playback.YandexMusicClipPlayback
+
 import dev.brahmkshatriya.echo.common.clients.AlbumClient
 import dev.brahmkshatriya.echo.common.clients.ArtistClient
 import dev.brahmkshatriya.echo.common.clients.ExtensionClient
