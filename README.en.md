@@ -28,7 +28,7 @@ Artist pages show an inline clips shelf below albums when Yandex Music provides 
 
 Before you enter a query, the **Search** tab offers **Explore**, with picks from Yandex Music, **Podcasts**, and **Music Videos** («Клипы») with recommendations from Yandex Music. Explore includes genre radio stations and tag-based collections of playlists, albums, and artists. New releases, genre radio, and tag groups are shown as horizontal shelves with up to six cards; tap the arrow to open the full section. Smart playlists are on the home screen in the **For You** tab.
 
-Liked Clips support is not yet complete and may not work. Liked Tracks appears as a list directly in the library. The extension loads metadata in batches of 50 and gives Echo the full queue for Play and Shuffle. Opening or refreshing the list fetches its current tracks and order, while recently loaded metadata is reused. Large collections may take longer to open the first time.
+The Library includes a Liked Clips tab. It loads liked clips through Yandex Music collection sync. Liked Tracks appears as a list directly in the library. The extension loads metadata in batches of 50 and gives Echo the full queue for Play and Shuffle. Opening or refreshing the list fetches its current tracks and order, while recently loaded metadata is reused. Large collections may take longer to open the first time.
 
 Use the Echo menu to save or remove albums and playlists owned by others. Your own playlists are already in My Playlists and do not need to be saved again. You can also follow and unfollow artists in Echo; followed artists appear in the Artists tab. Changes sync with Yandex Music.
 

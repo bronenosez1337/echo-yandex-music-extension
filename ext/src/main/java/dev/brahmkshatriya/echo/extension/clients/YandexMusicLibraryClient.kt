@@ -33,7 +33,7 @@ internal class YandexMusicLibraryClient(
     private enum class LibraryTab(val title: String, val path: String) {
         TRACKS("Любимые треки", "likes/tracks"),
         PLAYLISTS("Мои плейлисты", "playlists/list"),
-        // TODO: Enable once the liked-clips endpoint response is understood and pagination is implemented.
+        CLIPS("Любимые клипы", "likes/clips"),
         LIKED_PLAYLISTS("Любимые плейлисты", "likes/playlists"),
         ALBUMS("Альбомы", "likes/albums"),
         ARTISTS("Исполнители", "likes/artists"),
@@ -49,6 +49,10 @@ internal class YandexMusicLibraryClient(
             val tracks = loadLikedTracks(epoch, uid, token)
             Feed.Data(PagedData.Single<Shelf> { tracks.map { Shelf.Item(it) } },
                 queueButtons.copy(showSearch = true, showSort = true, customTrackList = tracks))
+        } else if (type == LibraryTab.CLIPS) {
+            Feed.Data(PagedData.Single<Shelf> {
+                loadLikedClips(epoch, token).map { Shelf.Item(it) }
+            }, Feed.Buttons.EMPTY)
         } else {
             Feed.Data(PagedData.Single<Shelf> {
                 val rows = api.library(token, uid, type.path) as? JsonArray ?: error("Invalid Yandex Music library list")
@@ -61,7 +65,7 @@ internal class YandexMusicLibraryClient(
                         }
                         LibraryTab.ALBUMS -> (item.obj("album") ?: item).toSearchAlbum()
                         LibraryTab.ARTISTS -> (item.obj("artist") ?: item).toSearchArtist()
-                        LibraryTab.TRACKS -> null
+                        LibraryTab.TRACKS, LibraryTab.CLIPS -> null
                     }
                     media?.let { Shelf.Item(it) }
                 }
@@ -69,35 +73,28 @@ internal class YandexMusicLibraryClient(
         }
     }
 
-    private suspend fun loadLikedClips(epoch: String, uid: String, token: String): List<Track> {
-        val pageSize = 100
+    private suspend fun loadLikedClips(epoch: String, token: String): List<Track> {
+        check(session.accountEpoch == epoch) { "Reopen liked clips after changing accounts" }
+        val rows = api.likedClips(token)
         val tracks = mutableListOf<Track>()
-        var page = 0
-        while (true) {
-            check(session.accountEpoch == epoch) { "Reopen liked clips after changing accounts" }
-            val response = api.likedClipsPage(token, uid, page, pageSize)
-            val rows = response["clips"] as? JsonArray ?: error("Missing liked clips items")
-            val candidates = rows.mapNotNull { row ->
-                val item = row as? JsonObject ?: return@mapNotNull null
-                item.obj("clip") ?: item.obj("data")?.obj("clip") ?: item.obj("data") ?: item
+        val candidates = rows.mapNotNull { row ->
+            val item = row as? JsonObject ?: return@mapNotNull null
+            item.obj("clip") ?: item.obj("data")?.obj("clip") ?: item.obj("data") ?: item
+        }
+        val mapped = candidates.mapNotNull { clip ->
+            clip.normalizedClip()?.toSearchClip()?.copy(isLikeable = true)
+        }
+        tracks += mapped
+        val mappedIds = mapped.mapTo(mutableSetOf()) { it.id.removePrefix("clip:") }
+        val unresolvedIds = candidates.mapNotNull { clip ->
+            (clip.text("clipId") ?: clip.text("id") ?: clip.text("clip-id"))
+                ?.takeIf { it.toLongOrNull()?.let { n -> n > 0 } == true && it !in mappedIds }
+        }.distinct()
+        for (id in unresolvedIds) {
+            val full = api.clips(token, id).firstNotNullOfOrNull { row ->
+                (row as? JsonObject)?.takeIf { (it.text("clipId") ?: it.text("id")) == id }
             }
-            val mapped = candidates.mapNotNull { clip ->
-                clip.normalizedClip()?.toSearchClip()?.copy(isLikeable = true)
-            }
-            tracks += mapped
-            val mappedIds = mapped.mapTo(mutableSetOf()) { it.id.removePrefix("clip:") }
-            val unresolvedIds = candidates.mapNotNull { clip ->
-                (clip.text("clipId") ?: clip.text("id") ?: clip.text("clip-id"))
-                    ?.takeIf { it.toLongOrNull()?.let { n -> n > 0 } == true && it !in mappedIds }
-            }.distinct()
-            for (id in unresolvedIds) {
-                val full = api.clips(token, id).firstNotNullOfOrNull { row ->
-                    (row as? JsonObject)?.takeIf { (it.text("clipId") ?: it.text("id")) == id }
-                }
-                full?.normalizedClip()?.toSearchClip()?.copy(isLikeable = true)?.let(tracks::add)
-            }
-            if (rows.size < pageSize) break
-            page++
+            full?.normalizedClip()?.toSearchClip()?.copy(isLikeable = true)?.let(tracks::add)
         }
         check(session.accountEpoch == epoch) { "Reopen liked clips after changing accounts" }
         return tracks.distinctBy { it.id }

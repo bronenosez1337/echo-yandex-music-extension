@@ -1,4 +1,4 @@
-﻿package dev.brahmkshatriya.echo.extension
+package dev.brahmkshatriya.echo.extension
 
 import dev.brahmkshatriya.echo.common.models.Track
 import dev.brahmkshatriya.echo.common.models.User
@@ -21,17 +21,26 @@ class YandexMusicLikeClientTest {
         val http = OkHttpClient.Builder().addInterceptor { chain ->
             val request = chain.request()
             paths += request.url.encodedPath
+            assertEquals("POST", request.method)
             val result = when (request.url.encodedPath) {
-                "/users/1/likes/clips" -> if (liked) """{"clips":[{"clipId":42}]}""" else """{"clips":[]}"""
-                "/users/1/likes/clips/42/remove" -> { liked = false; "true" }
+                "/collection/sync" -> {
+                    val rows = if (liked) """[{"clipId":"42"}]""" else "[]"
+                    """{"values":{"likedClips":{"values":{"liked":$rows}}}}"""
+                }
+                "/users/1/likes/clips/actions/add", "/users/1/likes/clips/actions/remove" -> {
+                    assertEquals(null, request.url.query)
+                    val body = requireNotNull(request.body)
+                    assertEquals("application/json", body.contentType().toString().substringBefore(';'))
+                    val buffer = okio.Buffer()
+                    body.writeTo(buffer)
+                    assertEquals("""{"clips":[{"clipId":"42"}]}""", buffer.readUtf8())
+                    liked = request.url.encodedPath.endsWith("/add")
+                    null
+                }
                 else -> error("Unexpected route")
             }
-            if (request.url.encodedPath == "/users/1/likes/clips" && request.method == "POST") {
-                assertEquals("42", request.url.queryParameter("clip-id"))
-                liked = true
-            }
-            Response.Builder().request(request).protocol(Protocol.HTTP_1_1).code(200).message("OK")
-                .body("""{"result":$result}""".toResponseBody()).build()
+            Response.Builder().request(request).protocol(Protocol.HTTP_1_1).code(if (result == null) 204 else 200).message("OK")
+                .body((result?.let { """{"result":$it}""" } ?: "").toResponseBody()).build()
         }.build()
         val session = YandexMusicSession().apply {
             user = User("1", "Test", extras = mapOf(YandexMusicSession.TOKEN to "test"))
@@ -43,6 +52,6 @@ class YandexMusicLikeClientTest {
         assertTrue(client.isItemLiked(clip))
         client.likeItem(clip, false)
         assertTrue(!client.isItemLiked(clip))
-        assertEquals(listOf("/users/1/likes/clips", "/users/1/likes/clips", "/users/1/likes/clips", "/users/1/likes/clips", "/users/1/likes/clips/42/remove", "/users/1/likes/clips"), paths)
+        assertEquals(listOf("/collection/sync", "/users/1/likes/clips/actions/add", "/collection/sync", "/users/1/likes/clips/actions/remove", "/collection/sync"), paths)
     }
 }

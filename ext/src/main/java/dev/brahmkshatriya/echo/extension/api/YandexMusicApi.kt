@@ -5,9 +5,8 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonElement
-import kotlinx.serialization.json.JsonNull
-import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.contentOrNull
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.RequestBody.Companion.toRequestBody
 import dev.brahmkshatriya.echo.extension.mapping.text
 import dev.brahmkshatriya.echo.extension.mapping.obj
 import okhttp3.FormBody
@@ -15,6 +14,8 @@ import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
+import dev.brahmkshatriya.echo.extension.api.YandexMusicRequests.withRussianLanguage
+import dev.brahmkshatriya.echo.extension.api.YandexMusicRequests.withYandexMusicClient
 import okhttp3.Request
 import javax.crypto.Mac
 import javax.crypto.spec.SecretKeySpec
@@ -29,17 +30,16 @@ internal class YandexMusicApi(private val http: OkHttpClient) {
         segments.forEach { addPathSegment(it) }
     }
 
-    private fun request(token: String, url: HttpUrl) = Request.Builder()
-        .url(url).header("Authorization", "OAuth $token")
+    private fun request(token: String, url: HttpUrl) = YandexMusicRequests.request(token, url)
 
-    private suspend fun result(request: Request, operation: String? = null, logPath: String? = null) =
+    private suspend fun result(request: Request, operation: String, logPath: String? = null, optionalHttp: Boolean = false) =
         http.newCall(request).await().use { response ->
             if (logPath != null) println("YandexMusicLibrary: ${request.method} $logPath HTTP ${response.code}")
             if (!response.isSuccessful) {
-                if (operation == null) return@use null
+                if (optionalHttp) return@use null
                 error("Yandex Music $operation failed (HTTP ${response.code})")
             }
-            (Json.parseToJsonElement(response.body.string()) as? JsonObject)?.get("result")
+            (decodeYandexJson(response.body.string()) as? JsonObject)?.get("result")
         }
 
     private suspend fun getObject(
@@ -57,8 +57,8 @@ internal class YandexMusicApi(private val http: OkHttpClient) {
             .addQueryParameter("page", page.toString())
             .addQueryParameter("pageSize", pageSize.toString()).build()
         val request = request(token, url)
-            .header("X-Yandex-Music-Client", "YandexMusicAndroid/24023621")
-            .header("Accept-Language", "ru").build()
+            .withYandexMusicClient()
+            .withRussianLanguage().build()
         return result(request, "recommended clips") as? JsonObject
             ?: error("Yandex Music returned no clip recommendations")
     }
@@ -74,11 +74,11 @@ internal class YandexMusicApi(private val http: OkHttpClient) {
 
     suspend fun artistClips(token: String, id: String): JsonObject {
         val request = request(token, endpoint("artists", id, "blocks", "artist-clips").build())
-            .header("X-Yandex-Music-Client", "YandexMusicAndroid/24023621")
-            .header("Accept-Language", "ru").build()
+            .withYandexMusicClient()
+            .withRussianLanguage().build()
         return http.newCall(request).await().use { response ->
             if (!response.isSuccessful) error("Yandex Music artist clips failed (HTTP ${response.code})")
-            val body = Json.parseToJsonElement(response.body.string()) as? JsonObject
+            val body = decodeYandexJson(response.body.string()) as? JsonObject
                 ?: error("Yandex Music returned invalid artist clips data")
             // Web requests may omit the standard API envelope and return {items, pager} directly.
             (body.obj("result") ?: body).takeIf { it["items"] is JsonArray }
@@ -132,7 +132,7 @@ internal class YandexMusicApi(private val http: OkHttpClient) {
 
     suspend fun suggestions(token: String, part: String): JsonArray {
         val url = endpoint("search", "suggest").addQueryParameter("part", part).build()
-        val result = result(request(token, url).build()) as? JsonObject
+        val result = result(request(token, url).build(), "suggestions", optionalHttp = true) as? JsonObject
         return result?.get("suggestions") as? JsonArray ?: JsonArray(emptyList())
     }
 
@@ -167,78 +167,34 @@ internal class YandexMusicApi(private val http: OkHttpClient) {
         }
     }
 
-    private fun safeLikedClipsShape(value: JsonElement): String {
-        var budget = 64
-        fun shape(element: JsonElement, depth: Int): String {
-            if (budget-- <= 0) return "omitted"
-            return when (element) {
-                JsonNull -> "null"
-                is JsonObject -> {
-                    if (depth <= 0) return "object(${element.size})"
-                    val fields = element.keys.sorted().mapNotNull { key ->
-                        val normalized = key.lowercase()
-                        if (!key.matches(Regex("[A-Za-z][A-Za-z0-9_]{0,31}")) ||
-                            listOf("url", "token", "auth", "cookie", "secret", "uid").any(normalized::contains)) return@mapNotNull null
-                        "$key:${shape(element.getValue(key), depth - 1) }"
-                    }
-                    val omitted = element.size - fields.size
-                    (fields + listOfNotNull(omitted.takeIf { it > 0 }?.let { "otherFields:$it" }))
-                        .take(20).joinToString(",", "object(${element.size}){", "}")
-                }
-                is JsonArray -> "array(${element.size})" + if (depth <= 0) "" else
-                    element.take(3).map { shape(it, depth - 1) }.joinToString(",", "[", "]")
-                is JsonPrimitive -> when {
-                    element.isString -> "string"
-                    element.content == "true" || element.content == "false" -> "boolean"
-                    else -> "number"
-                }
-            }
+    suspend fun likedClips(token: String): JsonArray {
+        // Request a full snapshot rather than a delta from a saved revision.
+        val body = """{"likedClips":{"allValuesRequired":true}}"""
+            .toRequestBody("application/json".toMediaType())
+        val request = request(token, endpoint("collection", "sync").build())
+            .withYandexMusicClient()
+            .withRussianLanguage()
+            .post(body).build()
+        val sync = result(request, "liked clips sync", "/collection/sync") as? JsonObject
+        val block = sync?.obj("values")?.obj("likedClips")
+            ?: error("Missing likedClips block in collection sync response")
+        check(block["error"] == null || block["error"] == kotlinx.serialization.json.JsonNull) {
+            "Yandex Music could not sync liked clips"
         }
-        return shape(value, 5).take(1200)
+        return block.obj("values")?.get("liked") as? JsonArray
+            ?: error("Missing liked clips list in collection sync response")
     }
-    suspend fun likedClipsPage(token: String, uid: String, page: Int, pageSize: Int): JsonObject {
-        val url = endpoint("users", uid, "likes", "clips").build()
-        val request = request(token, url)
-            .header("X-Yandex-Music-Client", "YandexMusicAndroid/24023621")
-            .header("Accept-Language", "ru").build()
-        return http.newCall(request).await().use { response ->
-            if (!response.isSuccessful) error("Yandex Music liked clips failed (HTTP ${response.code})")
-            val body = Json.parseToJsonElement(response.body.string()) as? JsonObject
-                ?: error("Invalid liked clips response")
-            if (CLIP_DIAGNOSTICS_ENABLED) println("YandexMusicLibrary: GET /users/{user_id}/likes/clips HTTP=${response.code} page=$page pageSize=$pageSize shape=${safeLikedClipsShape(body)}")
-            val result = body.obj("result") ?: body
-            if (CLIP_DIAGNOSTICS_ENABLED) {
-                val rawResult = body.obj("result") ?: body
-                val rawPager = rawResult.obj("pager") ?: body.obj("pager") ?: body.obj("invocationInfo")?.obj("pager")
-                fun safeCount(key: String): String = rawPager?.entries?.firstOrNull { (rawKey, _) ->
-                    rawKey.equals(key, ignoreCase = true) || rawKey.replace("_", "").equals(key.replace("_", ""), ignoreCase = true)
-                }?.value?.let { value ->
-                    when (value) {
-                        is JsonPrimitive -> value.contentOrNull?.toLongOrNull()
-                        else -> null
-                    }?.takeIf { it >= 0 }?.toString()
-                } ?: "unknown"
-                val rawResultKeys = rawResult.keys.sorted().joinToString(",") { key ->
-                    key.takeIf { it.matches(Regex("[A-Za-z][A-Za-z0-9_]{0,31}")) &&
-                        listOf("url", "token", "auth", "cookie", "secret", "uid").none { marker -> it.contains(marker, ignoreCase = true) } }
-                        ?: "other"
-                }
-                println("YandexMusicLibrary: liked-clips pager page=${safeCount("page")} perPage=${safeCount("perPage")} total=${safeCount("total")} clipsField=${rawResult["clips"] is JsonArray} resultKeys=$rawResultKeys")
-            }
-            // Some server versions return the ClipList wrapper in library, as used by user library endpoints.
-            (result.obj("library") ?: result).takeIf { it["clips"] is JsonArray }
-                ?: result.takeIf { it["items"] is JsonArray }
-                ?: error("Missing liked clips list")
-        }
-    }
-    suspend fun setClipLiked(token: String, uid: String, clipId: String, shouldLike: Boolean): Boolean {
+
+    suspend fun setClipLiked(token: String, uid: String, clipId: String, shouldLike: Boolean) {
         val id = clipId.removePrefix("clip:").substringBefore(':')
         require(id.toLongOrNull()?.let { it > 0 } == true) { "Invalid clip id" }
-        val url = if (shouldLike) endpoint("users", uid, "likes", "clips")
-            .addQueryParameter("clip-id", id).build()
-        else endpoint("users", uid, "likes", "clips", id, "remove").build()
-        val response = result(request(token, url).post(FormBody.Builder().build()).build(), "update liked clip")
-        return response == kotlinx.serialization.json.JsonPrimitive(true)
+        val action = if (shouldLike) "add" else "remove"
+        val url = endpoint("users", uid, "likes", "clips", "actions", action).build()
+        val body = """{"clips":[{"clipId":"$id"}]}""".toRequestBody("application/json".toMediaType())
+        val request = request(token, url).post(body).build()
+        http.newCall(request).await().use { response ->
+            check(response.isSuccessful) { "Yandex Music could not update liked clip (HTTP ${response.code})" }
+        }
     }
     enum class SavedKind(val path: String, val field: String, val objectKey: String) {
         ALBUM("albums", "album-ids", "album"),
@@ -266,7 +222,7 @@ internal class YandexMusicApi(private val http: OkHttpClient) {
             .addQueryParameter("sign", lyricsSignature(trackId, timestamp))
             .build()
         val metadata = result(request(token, url)
-            .header("X-Yandex-Music-Client", "YandexMusicAndroid/24023621").build()) as? JsonObject
+            .withYandexMusicClient().build(), "lyrics", optionalHttp = true) as? JsonObject
         val downloadUrl = metadata?.text("downloadUrl")?.toHttpUrlOrNull()
             ?.takeIf { it.isHttps && it.username.isEmpty() && it.password.isEmpty() } ?: return null
         // The CDN URL is served separately; never send the account token to it.

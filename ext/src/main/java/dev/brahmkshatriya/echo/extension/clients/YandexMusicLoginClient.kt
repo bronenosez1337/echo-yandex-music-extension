@@ -4,7 +4,7 @@ import dev.brahmkshatriya.echo.common.clients.LoginClient
 import dev.brahmkshatriya.echo.common.helpers.WebViewRequest
 import dev.brahmkshatriya.echo.common.models.NetworkRequest
 import dev.brahmkshatriya.echo.common.models.User
-import dev.brahmkshatriya.echo.extension.api.YandexMusicDeviceAuth
+import dev.brahmkshatriya.echo.extension.api.YandexMusicOAuth
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import java.security.SecureRandom
 import dev.brahmkshatriya.echo.extension.api.YandexMusicApi
@@ -13,7 +13,6 @@ import dev.brahmkshatriya.echo.extension.mapping.toUser
 internal class YandexMusicLoginClient(
     private val api: YandexMusicApi,
     private val session: YandexMusicSession,
-    private val deviceAuth: YandexMusicDeviceAuth,
 ) : LoginClient.CustomInput, LoginClient.WebView {
     override val forms = listOf(
         LoginClient.Form(
@@ -49,7 +48,7 @@ internal class YandexMusicLoginClient(
         val state = ByteArray(32).also(SecureRandom()::nextBytes).toHexString()
         val callback = Regex("^https://music\\.yandex\\.ru/#(?:[^#]+)$")
         return object : WebViewRequest.Headers<List<User>> {
-            override val initialUrl = NetworkRequest(deviceAuth.implicitAuthorizationUrl(state), headers = mapOf(
+            override val initialUrl = NetworkRequest(YandexMusicOAuth.implicitAuthorizationUrl(state), headers = mapOf(
                 "User-Agent" to "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 " +
                     "(KHTML, like Gecko) Chrome/158.0.0.0 Mobile Safari/537.36",
             ))

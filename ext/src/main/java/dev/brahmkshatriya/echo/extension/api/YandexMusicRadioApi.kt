@@ -1,7 +1,6 @@
 package dev.brahmkshatriya.echo.extension.api
 
 import dev.brahmkshatriya.echo.common.helpers.ContinuationCallback.Companion.await
-import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -12,7 +11,8 @@ import kotlinx.serialization.json.putJsonArray
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
-import okhttp3.Request
+import dev.brahmkshatriya.echo.extension.api.YandexMusicRequests.withRussianLanguage
+import dev.brahmkshatriya.echo.extension.api.YandexMusicRequests.withYandexMusicClient
 import okhttp3.RequestBody.Companion.toRequestBody
 
 internal class YandexMusicRadioApi(private val http: OkHttpClient) {
@@ -66,21 +66,15 @@ internal class YandexMusicRadioApi(private val http: OkHttpClient) {
             path.forEach { addPathSegment(it) }
             if (waveSeed != null) addQueryParameter("seeds", waveSeed)
         }.build()
-        val request = Request.Builder().url(url)
-            .header("Authorization", "OAuth $token")
-            .header("X-Yandex-Music-Client", "YandexMusicAndroid/24023621")
-            .header("Accept-Language", "ru")
+        val request = YandexMusicRequests.request(token, url)
+            .withYandexMusicClient()
+            .withRussianLanguage()
             .apply { if (body != null) post(body.toString().toRequestBody("application/json".toMediaType())) }
             .build()
         return http.newCall(request).await().use { response ->
             if (!response.isSuccessful) throw HttpFailure(response.code, operation)
-            // Don't include excerpts of service responses (or signed URLs) in parsing errors.
-            val parsed = try {
-                Json.parseToJsonElement(response.body.string()) as? JsonObject
-            } catch (_: kotlinx.serialization.SerializationException) {
-                null
-            }
-            parsed?.get("result")
+            (decodeYandexJson(response.body.string()) as? JsonObject)?.get("result")
+                ?: error("Missing Yandex Music $operation result")
         }
     }
 }

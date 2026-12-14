@@ -22,7 +22,6 @@ import dev.brahmkshatriya.echo.common.settings.Setting
 import dev.brahmkshatriya.echo.common.settings.SettingSwitch
 import dev.brahmkshatriya.echo.common.settings.Settings
 import dev.brahmkshatriya.echo.extension.api.YandexMusicApi
-import dev.brahmkshatriya.echo.extension.api.YandexMusicDeviceAuth
 import dev.brahmkshatriya.echo.extension.clients.YandexMusicAlbumClient
 import dev.brahmkshatriya.echo.extension.clients.YandexMusicArtistClient
 import dev.brahmkshatriya.echo.extension.clients.YandexMusicHomeClient
@@ -97,7 +96,7 @@ class YandexMusicExtension private constructor(private val clients: Clients) :
         val library = YandexMusicLibraryClient(api, session, queueButtons)
         val save = YandexMusicSaveClient(api, session)
         val like = YandexMusicLikeClient(api, session)
-        val login = YandexMusicLoginClient(api, session, YandexMusicDeviceAuth(http))
+        val login = YandexMusicLoginClient(api, session)
         val lyrics = YandexMusicLyricsClient(api, session)
         val search = YandexMusicSearchClient(api, session, queueButtons)
         val fckCensor = FckCensor()
