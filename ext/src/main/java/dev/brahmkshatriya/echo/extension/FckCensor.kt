@@ -14,6 +14,7 @@ import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.util.concurrent.TimeUnit
 
@@ -41,7 +42,7 @@ internal class FckCensor(
                 } catch (_: SerializationException) {
                     false
                 }
-                refreshAt = now() + if (success) 3_600_000 else 60_000
+                refreshAt = now() + if (success) 3_600_000 else 0
             }
             if (enabled()) tracks[trackId.substringBefore(':')] else null
         }
@@ -54,9 +55,16 @@ internal class FckCensor(
         index.newCall(request).await().use { response ->
             if (response.code == 304) return@use etag != null
             if (!response.isSuccessful) return@use false
-            val body = response.body.source()
-            if (body.request(MAX_INDEX_BYTES + 1)) return@use false
-            val entries = (Json.parseToJsonElement(body.readUtf8()) as? JsonObject)
+            val body = response.body.byteStream()
+            val bytes = ByteArrayOutputStream()
+            val buffer = ByteArray(8192)
+            while (true) {
+                val count = body.read(buffer)
+                if (count < 0) break
+                if (bytes.size() + count > MAX_INDEX_BYTES) return@use false
+                bytes.write(buffer, 0, count)
+            }
+            val entries = (Json.parseToJsonElement(bytes.toString("UTF-8")) as? JsonObject)
                 ?.get("tracks") as? JsonObject ?: return@use false
             tracks = buildMap {
                 entries.forEach { (id, value) ->
@@ -78,7 +86,7 @@ internal class FckCensor(
             .header("Range", "bytes=0-0").header("Accept-Encoding", "identity").build()
         try {
             index.newCall(request).await().use { response ->
-                response.isSuccessful && response.body.source().request(1)
+                response.isSuccessful && response.body.byteStream().read() >= 0
             }
         } catch (_: IOException) {
             false

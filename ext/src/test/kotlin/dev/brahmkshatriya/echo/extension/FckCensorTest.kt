@@ -71,10 +71,7 @@ class FckCensorTest {
         status = 200
         body = "{"
         assertNotNull(catalog.url("42"))
-        time += 59_999
-        assertNotNull(catalog.url("42"))
         assertEquals(3, requests.get())
-        time++
         timeout = true
         assertNotNull(catalog.url("42"))
         assertEquals(4, requests.get())

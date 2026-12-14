@@ -1,7 +1,6 @@
 package dev.brahmkshatriya.echo.extension.clients
 
 import dev.brahmkshatriya.echo.common.models.ImageHolder.Companion.toResourceUriImageHolder
-import okio.ByteString.Companion.encodeUtf8
 
 /** Small offline icons rendered by Echo's image loader in both APK and extension-file installs. */
 internal object WaveArtwork {
@@ -78,7 +77,7 @@ internal object WaveArtwork {
           $background
           $drawing
         </svg>
-    """.trimIndent().encodeUtf8().base64().let { encoded ->
-        "data:image/svg+xml;base64,$encoded".toResourceUriImageHolder()
+    """.trimIndent().let { svg ->
+        "data:image/svg+xml;base64,${java.util.Base64.getEncoder().encodeToString(svg.toByteArray(Charsets.UTF_8))}".toResourceUriImageHolder()
     }
 }

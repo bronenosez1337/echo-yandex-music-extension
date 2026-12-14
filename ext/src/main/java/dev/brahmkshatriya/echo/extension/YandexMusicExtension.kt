@@ -9,6 +9,7 @@ import dev.brahmkshatriya.echo.common.clients.LikeClient
 import dev.brahmkshatriya.echo.common.clients.SaveClient
 import dev.brahmkshatriya.echo.common.clients.FollowClient
 import dev.brahmkshatriya.echo.common.clients.LyricsClient
+import dev.brahmkshatriya.echo.common.models.User
 import dev.brahmkshatriya.echo.common.clients.LoginClient
 import dev.brahmkshatriya.echo.common.clients.PlaylistClient
 import dev.brahmkshatriya.echo.common.clients.QuickSearchClient
@@ -20,7 +21,6 @@ import dev.brahmkshatriya.echo.common.models.TrackDetails
 import dev.brahmkshatriya.echo.common.settings.Setting
 import dev.brahmkshatriya.echo.common.settings.SettingSwitch
 import dev.brahmkshatriya.echo.common.settings.Settings
-import dev.brahmkshatriya.echo.common.providers.WebViewClientProvider
 import dev.brahmkshatriya.echo.extension.api.YandexMusicApi
 import dev.brahmkshatriya.echo.extension.api.YandexMusicDeviceAuth
 import dev.brahmkshatriya.echo.extension.clients.YandexMusicAlbumClient
@@ -52,7 +52,7 @@ class YandexMusicExtension private constructor(private val clients: Clients) :
     SaveClient by clients.save,
     FollowClient by clients.save,
     LoginClient.CustomInput by clients.login,
-    WebViewClientProvider by clients.login,
+    LoginClient.WebView by clients.login,
     LyricsClient by clients.lyrics,
     PlaylistClient by clients.playlist,
     QuickSearchClient by clients.search,
@@ -62,6 +62,9 @@ class YandexMusicExtension private constructor(private val clients: Clients) :
     TrackerClient {
 
     constructor() : this(Clients())
+
+    override fun setLoginUser(user: User?) = clients.login.setLoginUser(user)
+    override suspend fun getCurrentUser(): User? = clients.login.getCurrentUser()
 
     override suspend fun getSettingItems(): List<Setting> = listOf(
         SettingSwitch("Альтернативное аудио FckCensor", FckCensor.KEY,

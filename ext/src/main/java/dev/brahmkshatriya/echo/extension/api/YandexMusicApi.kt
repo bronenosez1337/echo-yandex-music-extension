@@ -16,7 +16,6 @@ import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
-import okio.ByteString.Companion.toByteString
 import javax.crypto.Mac
 import javax.crypto.spec.SecretKeySpec
 
@@ -286,5 +285,5 @@ internal class YandexMusicApi(private val http: OkHttpClient) {
 internal fun lyricsSignature(trackId: String, timestamp: Long): String {
     val mac = Mac.getInstance("HmacSHA256")
     mac.init(SecretKeySpec("p93jhgh689SBReK6ghtw62".toByteArray(), mac.algorithm))
-    return mac.doFinal("$trackId$timestamp".toByteArray()).toByteString().base64()
+    return java.util.Base64.getEncoder().encodeToString(mac.doFinal("$trackId$timestamp".toByteArray(Charsets.UTF_8)))
 }

@@ -35,7 +35,7 @@ internal class YandexMusicTrackClient(
             return track.copy(streamables = listOf(Streamable.server(track.id, 0, "Yandex Music Video",
                 mapOf(YandexMusicClipPlayback.PLAYER_ID to playerId))))
         }
-        val alternative = if (!isDownload) fckCensor.url(track.id)?.let {
+        val alternative = if (!isDownload) optionalAudio { fckCensor.url(track.id) }?.let {
             Streamable.server(FckCensor.PREFIX + track.id, Int.MAX_VALUE, "FckCensor (GitHub)",
                 mapOf("trackId" to track.id))
         } else null
@@ -70,13 +70,26 @@ internal class YandexMusicTrackClient(
             return playback.resolve(session.playbackToken(), streamable)
         }
         val trackId = streamable.id.removePrefix(FckCensor.PREFIX)
-        if (!isDownload) fckCensor.url(trackId)?.let { url ->
-            if (fckCensor.hasAudio(url) && fckCensor.enabled()) return fckCensor.media(url, streamable.id)
-        }
+        val alternative = if (!isDownload) optionalAudio {
+            fckCensor.url(trackId)?.let { url ->
+                if (fckCensor.hasAudio(url) && fckCensor.enabled()) fckCensor.media(url, streamable.id) else null
+            }
+        } else null
+        if (alternative != null) return alternative
         val token = session.playbackToken()
         val original = playback.qualities(token, trackId).maxByOrNull { it.quality }
             ?: error("No original Yandex Music stream available for this track")
         return playback.resolve(token, original)
+    }
+
+    private suspend fun <T> optionalAudio(block: suspend () -> T): T? = try {
+        block()
+    } catch (e: CancellationException) {
+        throw e
+    } catch (_: LinkageError) {
+        null
+    } catch (_: Exception) {
+        null
     }
 
     override suspend fun loadFeed(track: Track): Feed<Shelf>? = null

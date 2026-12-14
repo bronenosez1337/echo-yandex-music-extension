@@ -20,10 +20,8 @@ import java.nio.ByteBuffer
 import javax.crypto.Cipher
 import javax.crypto.CipherInputStream
 import javax.crypto.spec.IvParameterSpec
-import okio.ByteString.Companion.decodeHex
 import java.io.StringReader
 import java.security.MessageDigest
-import okio.ByteString.Companion.toByteString
 import javax.crypto.Mac
 import javax.crypto.spec.SecretKeySpec
 import javax.xml.parsers.DocumentBuilderFactory
@@ -69,7 +67,7 @@ internal class YandexMusicPlayback(private val http: OkHttpClient) {
             init(SecretKeySpec(FILE_INFO_SIGN_KEY.toByteArray(Charsets.UTF_8), algorithm))
         }
         val message = "$ts${trackId}lossless${FILE_CODECS.replace(",", "")}encraw"
-        val sign = mac.doFinal(message.toByteArray(Charsets.UTF_8)).toByteString().base64().trimEnd('=')
+        val sign = java.util.Base64.getEncoder().withoutPadding().encodeToString(mac.doFinal(message.toByteArray(Charsets.UTF_8)))
         val url = "https://api.music.yandex.net/get-file-info".toHttpUrl().newBuilder()
             .addQueryParameter("ts", ts.toString())
             .addQueryParameter("trackId", trackId)
@@ -104,7 +102,7 @@ internal class YandexMusicPlayback(private val http: OkHttpClient) {
         if (info.text("codec") !in setOf("flac", "flac-mp4")) return unavailable("API did not return a FLAC codec")
         val key = info.text("key")?.takeIf { it.isNotBlank() }?.let {
             if (it.length !in setOf(32, 48, 64)) return unavailable("invalid encryption key length")
-            try { it.decodeHex().toByteArray() } catch (_: IllegalArgumentException) { return unavailable("invalid encryption key format") }
+            try { it.hexToByteArray() } catch (_: IllegalArgumentException) { return unavailable("invalid encryption key format") }
         }
         val transport = info.text("transport")
         if (transport !in setOf(null, "raw", "encraw")) return unavailable("unsupported transport")

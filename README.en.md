@@ -10,7 +10,7 @@ An unofficial extension for [Echo](https://github.com/brahmkshatriya/echo) with 
 1. Download the extension's `.eapk` from [Releases](https://github.com/bronenosez1337/echo-yandex-music-extension/releases) and install it using the **Install from file** option in Echo or Gladix.
 2. Open Yandex Music in Echo's extension list and sign in to your Yandex account using one of these methods:
    - **Manual sign-in with an OAuth token** — [How to get a token](https://ym.marshal.dev/token/).
-   - **WebView (Implicit)** — sign in through the built-in WebView to obtain a token.
+   - **WebView** — sign in through the built-in login window.
    - ~~**WebView (Device Flow)** — sign in using a browser on another device and enter the code shown by the app to obtain a token. **Removed because it was less convenient.**~~
 3. You can update the extension directly from the app.
 
