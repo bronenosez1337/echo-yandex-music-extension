@@ -1,5 +1,7 @@
 package dev.brahmkshatriya.echo.extension.clients
 
+import dev.brahmkshatriya.echo.extension.i18n.TextKey
+import dev.brahmkshatriya.echo.extension.i18n.MenuLocalization.text
 import dev.brahmkshatriya.echo.common.clients.RadioClient
 import dev.brahmkshatriya.echo.common.helpers.Page
 import dev.brahmkshatriya.echo.common.helpers.PagedData
@@ -31,7 +33,7 @@ internal class YandexMusicRadioClient(
             return context.copy(extras = context.extras + (RESUME to Json.encodeToString(saved)))
         }
         return Radio(
-            id = seed, title = "Радио: ${item.title}", cover = item.cover,
+            id = seed, title = text(TextKey.RADIO_TITLE, item.title), cover = item.cover,
             isShareable = false,
         )
     }

@@ -1,5 +1,7 @@
 package dev.brahmkshatriya.echo.extension.clients
 
+import dev.brahmkshatriya.echo.extension.i18n.TextKey
+import dev.brahmkshatriya.echo.extension.i18n.MenuLocalization.text
 import dev.brahmkshatriya.echo.common.clients.QuickSearchClient
 import dev.brahmkshatriya.echo.common.helpers.Page
 import dev.brahmkshatriya.echo.common.helpers.PagedData
@@ -81,11 +83,17 @@ internal class YandexMusicSearchClient(
             Page(items, next)
         }
 
-    private enum class SearchType(val apiType: String, val section: String, val label: String) {
-        TRACK("track", "tracks", "Tracks"),
-        ARTIST("artist", "artists", "Artists"),
-        ALBUM("album", "albums", "Albums"),
-        PLAYLIST("playlist", "playlists", "Playlists"),
-        CLIP("clip", "clips", "Клипы"),
+    private enum class SearchType(
+        val apiType: String,
+        val section: String,
+        private val labelKey: TextKey,
+    ) {
+        TRACK("track", "tracks", TextKey.TRACKS),
+        ARTIST("artist", "artists", TextKey.ARTISTS),
+        ALBUM("album", "albums", TextKey.ALBUMS),
+        PLAYLIST("playlist", "playlists", TextKey.PLAYLISTS),
+        CLIP("clip", "clips", TextKey.CLIPS);
+
+        val label: String get() = text(labelKey)
     }
 }

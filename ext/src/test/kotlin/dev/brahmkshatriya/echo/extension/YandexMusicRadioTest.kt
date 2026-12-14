@@ -10,6 +10,8 @@ import dev.brahmkshatriya.echo.extension.clients.YandexMusicRadioClient
 import dev.brahmkshatriya.echo.extension.clients.YandexMusicSession
 import dev.brahmkshatriya.echo.extension.clients.YandexMusicWaveScreen
 import dev.brahmkshatriya.echo.extension.clients.radioSeeds
+import dev.brahmkshatriya.echo.extension.i18n.MenuLocalization.text
+import dev.brahmkshatriya.echo.extension.i18n.TextKey
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import okhttp3.OkHttpClient
@@ -43,29 +45,29 @@ class YandexMusicRadioTest {
         }
         val (playCard, settingsCard) = YandexMusicWaveScreen(api, session).homeCards()
         val defaultWave = (playCard as Shelf.Item).media as Radio
-        assertEquals("Моя волна", defaultWave.title)
+        assertEquals(text(TextKey.MY_WAVE), defaultWave.title)
         assertEquals(listOf("user:onyourwave"), radioSeeds(defaultWave))
         assertNotNull(defaultWave.cover)
         val root = settingsCard as Shelf.Category
-        assertEquals("Настройки волны", root.title)
+        assertEquals("my-wave-settings", root.id)
         assertNotNull(root.image)
         assertNull(root.backgroundColor)
         val rootFeed = checkNotNull(root.feed)
         assertEquals(emptyList<Any>(), rootFeed.tabs)
         val overview = rootFeed.pagedDataOfFirst().loadAll()
-        val activities = overview.openWaveRow("Занятие")
-        assertEquals("Выбрано", activities.filterIsInstance<Shelf.Category>().single { it.title == "✓ Без занятия" }.subtitle)
+        val activities = overview.openWaveRow(text(TextKey.ACTIVITY))
+        assertEquals(text(TextKey.SELECTED), activities.filterIsInstance<Shelf.Category>().single { it.title == text(TextKey.SELECTED_OPTION, text(TextKey.NO_ACTIVITY)) }.subtitle)
         val work = activities.openWaveRow("Work")
-        assertEquals("Work", work.filterIsInstance<Shelf.Category>().single { it.title == "Занятие" }.subtitle)
-        val combined = work.openWaveRow("Язык").openWaveRow("Russian")
-        assertEquals("Russian", combined.filterIsInstance<Shelf.Category>().single { it.title == "Язык" }.subtitle)
-        assertEquals("Выбрано", combined.openWaveRow("Язык").filterIsInstance<Shelf.Category>()
-            .single { it.title == "✓ Russian" }.subtitle)
+        assertEquals("Work", work.filterIsInstance<Shelf.Category>().single { it.title == text(TextKey.ACTIVITY) }.subtitle)
+        val combined = work.openWaveRow(text(TextKey.LANGUAGE)).openWaveRow("Russian")
+        assertEquals("Russian", combined.filterIsInstance<Shelf.Category>().single { it.title == text(TextKey.LANGUAGE) }.subtitle)
+        assertEquals(text(TextKey.SELECTED), combined.openWaveRow(text(TextKey.LANGUAGE)).filterIsInstance<Shelf.Category>()
+            .single { it.title == text(TextKey.SELECTED_OPTION, "Russian") }.subtitle)
         val play = combined.first() as Shelf.Item
         assertEquals(listOf("user:onyourwave", "context:work", "settingLanguage:russian"), radioSeeds(play.media as Radio))
         val stations = combined.filterIsInstance<Shelf.Lists.Items>().single()
         assertEquals(listOf("genre:rock"), radioSeeds(stations.list.single() as Radio))
-        val reset = combined.openWaveRow("Сбросить настройки")
+        val reset = combined.openWaveRow(text(TextKey.RESET_SETTINGS))
         assertEquals(listOf("user:onyourwave"), radioSeeds((reset.first() as Shelf.Item).media as Radio))
     }
 

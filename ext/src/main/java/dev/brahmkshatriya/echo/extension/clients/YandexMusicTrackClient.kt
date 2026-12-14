@@ -1,5 +1,7 @@
 package dev.brahmkshatriya.echo.extension.clients
 
+import dev.brahmkshatriya.echo.extension.i18n.TextKey
+import dev.brahmkshatriya.echo.extension.i18n.MenuLocalization.text
 import dev.brahmkshatriya.echo.common.clients.TrackClient
 import dev.brahmkshatriya.echo.common.models.Feed
 import dev.brahmkshatriya.echo.common.models.Shelf
@@ -32,11 +34,11 @@ internal class YandexMusicTrackClient(
                         clip.text("clipId") == id && clip.obj("contentRestrictions")?.text("available") != "false"
                     }?.text("playerId")?.takeIf(YandexMusicClipPlayback::validPlayerId)
                 } ?: error("No Yandex video player identifier available for this clip")
-            return track.copy(streamables = listOf(Streamable.server(track.id, 0, "Yandex Music Video",
+            return track.copy(streamables = listOf(Streamable.server(track.id, 0, text(TextKey.YANDEX_VIDEO),
                 mapOf(YandexMusicClipPlayback.PLAYER_ID to playerId))))
         }
         val alternative = if (!isDownload) optionalAudio { fckCensor.url(track.id) }?.let {
-            Streamable.server(FckCensor.PREFIX + track.id, Int.MAX_VALUE, "FckCensor (GitHub)",
+            Streamable.server(FckCensor.PREFIX + track.id, Int.MAX_VALUE, text(TextKey.FCK_CENSOR_SOURCE),
                 mapOf("trackId" to track.id))
         } else null
         val originals = try {

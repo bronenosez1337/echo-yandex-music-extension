@@ -1,5 +1,7 @@
 package dev.brahmkshatriya.echo.extension.clients
 
+import dev.brahmkshatriya.echo.extension.i18n.TextKey
+import dev.brahmkshatriya.echo.extension.i18n.MenuLocalization.text
 import dev.brahmkshatriya.echo.common.clients.ArtistClient
 import dev.brahmkshatriya.echo.common.helpers.PagedData
 import dev.brahmkshatriya.echo.common.models.Album
@@ -54,13 +56,13 @@ internal class YandexMusicArtistClient(
                 val allTracks = artistSection(artist.id, false)
                 // Echo renders the header for a grid shelf even when its preview is empty.
                 // Keep the tracks as separate rows so vertical gestures reach the page.
-                add(Shelf.Lists.Items("artist-tracks", if (tracks.isEmpty()) "Все треки" else "Популярные треки",
+                add(Shelf.Lists.Items("artist-tracks", if (tracks.isEmpty()) text(TextKey.ALL_TRACKS) else text(TextKey.POPULAR_TRACKS),
                     list = emptyList(), type = Shelf.Lists.Type.Grid, more = allTracks))
                 tracks.take(5).forEach { add(Shelf.Item(it)) }
                 val allAlbums = artistSection(artist.id, true)
-                if (albums.isEmpty()) add(Shelf.Category("artist-discography", "Альбомы", feed = allAlbums))
-                else add(Shelf.Lists.Items("artist-albums", "Альбомы", albums.sortedByDescending { it.releaseDate?.year }.take(8), more = allAlbums))
-                if (clips.isNotEmpty()) add(Shelf.Lists.Items("artist-clips", "Клипы", clips.take(8), more = clipsFeed))
+                if (albums.isEmpty()) add(Shelf.Category("artist-discography", text(TextKey.ALBUMS), feed = allAlbums))
+                else add(Shelf.Lists.Items("artist-albums", text(TextKey.ALBUMS), albums.sortedByDescending { it.releaseDate?.year }.take(8), more = allAlbums))
+                if (clips.isNotEmpty()) add(Shelf.Lists.Items("artist-clips", text(TextKey.CLIPS), clips.take(8), more = clipsFeed))
             }
         }.toFeed(Feed.Buttons.EMPTY)
     }

@@ -24,6 +24,8 @@ In the **For You** tab, tap **My Wave** to start the default station. In **Wave 
 
 ## Search
 
+The extension UI (tabs, cards, settings, and the sign-in form) follows the active app locale: Russian for Russian locales, English for all others. Track and album titles and other content are not translated.
+
 Artist pages show an inline clips shelf below albums when Yandex Music provides clips. The Clips tab shows matching clips when Yandex Music returns them. Clip playback is experimental and depends on stream availability from the Yandex video player. Playback requires signing in to Yandex Music. Previews are not used in place of full clips.
 
 Before you enter a query, the **Search** tab offers **Explore**, with picks from Yandex Music, **Podcasts**, and **Music Videos** («Клипы») with recommendations from Yandex Music. Explore includes genre radio stations and tag-based collections of playlists, albums, and artists. New releases, genre radio, and tag groups are shown as horizontal shelves with up to six cards; tap the arrow to open the full section. Smart playlists are on the home screen in the **For You** tab.

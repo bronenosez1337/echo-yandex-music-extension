@@ -1,5 +1,7 @@
 package dev.brahmkshatriya.echo.extension.clients
 
+import dev.brahmkshatriya.echo.extension.i18n.TextKey
+import dev.brahmkshatriya.echo.extension.i18n.MenuLocalization.text
 import dev.brahmkshatriya.echo.common.clients.LoginClient
 import dev.brahmkshatriya.echo.common.helpers.WebViewRequest
 import dev.brahmkshatriya.echo.common.models.NetworkRequest
@@ -14,15 +16,15 @@ internal class YandexMusicLoginClient(
     private val api: YandexMusicApi,
     private val session: YandexMusicSession,
 ) : LoginClient.CustomInput, LoginClient.WebView {
-    override val forms = listOf(
+    override val forms get() = listOf(
         LoginClient.Form(
             key = "oauth",
-            label = "Yandex Music OAuth token",
+            label = text(TextKey.OAUTH_FORM),
             icon = LoginClient.InputField.Type.Password,
             inputFields = listOf(LoginClient.InputField(
                 type = LoginClient.InputField.Type.Password,
                 key = YandexMusicSession.TOKEN,
-                label = "OAuth token",
+                label = text(TextKey.OAUTH_TOKEN),
                 isRequired = true,
             )),
         ),
@@ -37,7 +39,7 @@ internal class YandexMusicLoginClient(
     }
 
     private suspend fun loginWithToken(token: String): List<User> {
-        require(token.isNotEmpty() && token.all { it in '!'..'~' }) { "Enter a valid OAuth token" }
+        require(token.isNotEmpty() && token.all { it in '!'..'~' }) { text(TextKey.INVALID_OAUTH_TOKEN) }
         return listOf(api.signIn(token).toUser(extras = mapOf(YandexMusicSession.TOKEN to token)))
     }
 

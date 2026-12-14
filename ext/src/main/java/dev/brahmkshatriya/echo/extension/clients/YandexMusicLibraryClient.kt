@@ -1,5 +1,7 @@
 package dev.brahmkshatriya.echo.extension.clients
 
+import dev.brahmkshatriya.echo.extension.i18n.TextKey
+import dev.brahmkshatriya.echo.extension.i18n.MenuLocalization.text
 import dev.brahmkshatriya.echo.common.clients.LibraryFeedClient
 import dev.brahmkshatriya.echo.common.helpers.PagedData
 import dev.brahmkshatriya.echo.common.models.Feed
@@ -30,13 +32,15 @@ internal class YandexMusicLibraryClient(
     private val likedMetadata = LinkedHashMap<String, CachedTrack>(16, 0.75f, true)
     private var metadataEpoch: String? = null
 
-    private enum class LibraryTab(val title: String, val path: String) {
-        TRACKS("Любимые треки", "likes/tracks"),
-        PLAYLISTS("Мои плейлисты", "playlists/list"),
-        CLIPS("Любимые клипы", "likes/clips"),
-        LIKED_PLAYLISTS("Любимые плейлисты", "likes/playlists"),
-        ALBUMS("Альбомы", "likes/albums"),
-        ARTISTS("Исполнители", "likes/artists"),
+    private enum class LibraryTab(private val titleKey: TextKey, val path: String) {
+        TRACKS(TextKey.LIKED_TRACKS, "likes/tracks"),
+        PLAYLISTS(TextKey.MY_PLAYLISTS, "playlists/list"),
+        CLIPS(TextKey.LIKED_CLIPS, "likes/clips"),
+        LIKED_PLAYLISTS(TextKey.LIKED_PLAYLISTS, "likes/playlists"),
+        ALBUMS(TextKey.ALBUMS, "likes/albums"),
+        ARTISTS(TextKey.PERFORMERS, "likes/artists");
+
+        val title: String get() = text(titleKey)
     }
 
     override suspend fun loadLibraryFeed(): Feed<Shelf> = Feed(

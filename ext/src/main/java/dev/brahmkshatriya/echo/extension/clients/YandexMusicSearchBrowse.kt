@@ -1,5 +1,7 @@
 package dev.brahmkshatriya.echo.extension.clients
 
+import dev.brahmkshatriya.echo.extension.i18n.TextKey
+import dev.brahmkshatriya.echo.extension.i18n.MenuLocalization.text
 import dev.brahmkshatriya.echo.common.helpers.Page
 import dev.brahmkshatriya.echo.common.helpers.PagedData
 import dev.brahmkshatriya.echo.common.models.Feed
@@ -21,21 +23,28 @@ internal class YandexMusicSearchBrowse(
     private val session: YandexMusicSession,
     private val queueButtons: Feed.Buttons,
 ) {
+    private val signInTitle get() = text(TextKey.SIGN_IN)
+    private val emptyCollectionsTitle get() = text(TextKey.NO_COLLECTIONS)
+
     fun feed(): Feed<Shelf> = Feed(
-        listOf(Tab("explore", "Обзор"), Tab("podcasts", "Подкасты"), Tab("clips", "Клипы")),
+        listOf(
+            Tab("explore", text(TextKey.EXPLORE)),
+            Tab("podcasts", text(TextKey.PODCASTS)),
+            Tab("clips", text(TextKey.CLIPS)),
+        ),
     ) { tab ->
         if (tab?.id == "clips") return@Feed clipRecommendations()
         Feed.Data(PagedData.Single {
-            val token = session.token ?: return@Single listOf(Shelf.Category("browse-sign-in", "Войдите в Яндекс Музыку"))
+            val token = session.token ?: return@Single listOf(Shelf.Category("browse-sign-in", signInTitle))
             val shelves = if (tab?.id == "podcasts") optional { podcasts(token) }.orEmpty() else explore(token)
-            shelves.ifEmpty { listOf(Shelf.Category("browse-empty", "Нет доступных подборок")) }
+            shelves.ifEmpty { listOf(Shelf.Category("browse-empty", emptyCollectionsTitle)) }
         }, Feed.Buttons.EMPTY)
     }
 
     private fun clipRecommendations(): Feed.Data<Shelf> {
         val account = session.snapshot
         val token = account.token ?: return Feed.Data(PagedData.Single<Shelf> {
-            listOf(Shelf.Category("browse-sign-in", "Войдите в Яндекс Музыку"))
+            listOf(Shelf.Category("browse-sign-in", signInTitle))
         }, Feed.Buttons.EMPTY)
         val epoch = account.epoch
         val size = 30
@@ -53,7 +62,7 @@ internal class YandexMusicSearchBrowse(
                 val more = rows.isNotEmpty() && (total?.let { (page + 1L) * perPage < it } ?: (rows.size >= perPage))
                 if (clips.isNotEmpty() || !more) {
                     val shelves = if (continuation == null && clips.isEmpty()) {
-                        listOf(Shelf.Category("browse-clips-empty", "Нет рекомендованных клипов"))
+                        listOf(Shelf.Category("browse-clips-empty", text(TextKey.NO_RECOMMENDED_CLIPS)))
                     } else clips.map { Shelf.Item(it) }
                     return@Continuous Page(shelves, if (more) (page + 1).toString() else null)
                 }
@@ -77,17 +86,19 @@ internal class YandexMusicSearchBrowse(
         }.orEmpty()
         return buildList {
             val releasesFeed = newReleases()
-            add(if (releases.isEmpty()) Shelf.Category("browse-all-new-releases", "Новые релизы", feed = releasesFeed)
-            else Shelf.Lists.Items("browse-all-new-releases", "Новые релизы", releases, more = releasesFeed))
+            val releasesTitle = text(TextKey.NEW_RELEASES)
+            add(if (releases.isEmpty()) Shelf.Category("browse-all-new-releases", releasesTitle, feed = releasesFeed)
+            else Shelf.Lists.Items("browse-all-new-releases", releasesTitle, releases, more = releasesFeed))
 
             val genresFeed = discoveryPage { genres(it) }
-            add(if (genres.isEmpty()) Shelf.Category("browse-genres", "Радио по жанрам", feed = genresFeed)
-            else Shelf.Lists.Categories("browse-genres", "Радио по жанрам", genres.take(PREVIEW_SIZE), more = genresFeed))
+            val genresTitle = text(TextKey.GENRE_RADIO)
+            add(if (genres.isEmpty()) Shelf.Category("browse-genres", genresTitle, feed = genresFeed)
+            else Shelf.Lists.Categories("browse-genres", genresTitle, genres.take(PREVIEW_SIZE), more = genresFeed))
 
             tags.forEachIndexed { index, tree ->
                 val cards = tree.objects("leaves").mapNotNull(::tagCard).distinctBy { it.id }
                 if (cards.isEmpty()) return@forEachIndexed
-                val title = tree.text("title")?.takeIf { it.isNotBlank() } ?: "Подборки по тегам"
+                val title = tree.text("title")?.takeIf { it.isNotBlank() } ?: text(TextKey.TAG_COLLECTIONS)
                 add(Shelf.Lists.Categories(
                     id = "browse-tag-tree:${tree.text("navigationId") ?: index}",
                     title = title,
@@ -114,7 +125,7 @@ internal class YandexMusicSearchBrowse(
     private fun discoveryPage(load: suspend (String) -> List<Shelf>): Feed<Shelf> = Feed(emptyList()) {
         Feed.Data(PagedData.Single {
             val token = session.token ?: error("Sign in to Yandex Music to browse")
-            load(token).ifEmpty { listOf(Shelf.Category("browse-section-empty", "Нет доступных подборок")) }
+            load(token).ifEmpty { listOf(Shelf.Category("browse-section-empty", emptyCollectionsTitle)) }
         }, Feed.Buttons.EMPTY)
     }
 
@@ -123,7 +134,7 @@ internal class YandexMusicSearchBrowse(
         val title = genre.text("title")?.takeIf { it.isNotBlank() } ?: return null
         val cover = image(genre.obj("radioIcon")?.text("imageUrl"))
         return Shelf.Category("browse-genre:$id", title, image = cover, feed = discoveryPage {
-            val radio = Radio("genre:$id", "Радио: $title", cover = cover, isShareable = false)
+            val radio = Radio("genre:$id", text(TextKey.RADIO_TITLE, title), cover = cover, isShareable = false)
             listOf(Shelf.Item(radio)) + genre.objects("subGenres").mapNotNull(::genreCard)
         })
     }
@@ -138,8 +149,12 @@ internal class YandexMusicSearchBrowse(
     }
 
     private fun metatag(id: String, children: List<Shelf.Category>): Feed<Shelf> {
-        val sections = listOf(Tab("playlists", "Плейлисты"), Tab("albums", "Альбомы"), Tab("artists", "Исполнители"))
-        val tabs = if (children.isEmpty()) sections else listOf(Tab("children", "Подкатегории")) + sections
+        val sections = listOf(
+            Tab("playlists", text(TextKey.PLAYLISTS)),
+            Tab("albums", text(TextKey.ALBUMS)),
+            Tab("artists", text(TextKey.PERFORMERS)),
+        )
+        val tabs = if (children.isEmpty()) sections else listOf(Tab("children", text(TextKey.SUBCATEGORIES))) + sections
         return Feed(tabs) { tab ->
             val section = tab?.id ?: tabs.first().id
             if (section == "children") return@Feed Feed.Data(PagedData.Single<Shelf> { children }, Feed.Buttons.EMPTY)
@@ -169,7 +184,7 @@ internal class YandexMusicSearchBrowse(
                     val more = rows.isNotEmpty() && (total?.let { end < it } ?: (rows.size >= limit))
                     if (!more || items.isNotEmpty()) {
                         val shelves = if (offset == 0 && items.isEmpty()) {
-                            listOf(Shelf.Category("browse-metatag-empty:$section", "Нет доступных подборок"))
+                            listOf(Shelf.Category("browse-metatag-empty:$section", emptyCollectionsTitle))
                         } else items
                         return@Continuous Page(shelves, end.takeIf { more }?.toString())
                     }
@@ -199,7 +214,7 @@ internal class YandexMusicSearchBrowse(
         val epoch = account.epoch
         val ids = releaseIds(token)
         if (ids.isEmpty()) return@Feed Feed.Data(PagedData.Single {
-            listOf<Shelf>(Shelf.Category("browse-new-releases-empty", "Нет новых релизов"))
+            listOf<Shelf>(Shelf.Category("browse-new-releases-empty", text(TextKey.NO_NEW_RELEASES)))
         }, Feed.Buttons.EMPTY)
 
         Feed.Data(PagedData.Continuous<Shelf> { continuation ->

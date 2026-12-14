@@ -1,5 +1,7 @@
 package dev.brahmkshatriya.echo.extension.clients
 
+import dev.brahmkshatriya.echo.extension.i18n.TextKey
+import dev.brahmkshatriya.echo.extension.i18n.MenuLocalization.text
 import dev.brahmkshatriya.echo.common.helpers.PagedData
 import dev.brahmkshatriya.echo.common.models.Feed
 import dev.brahmkshatriya.echo.common.models.Radio
@@ -15,11 +17,14 @@ import dev.brahmkshatriya.echo.extension.mapping.text
 import kotlinx.serialization.json.JsonObject
 
 internal const val WAVE = "user:onyourwave"
-private enum class WaveFilter(val key: String, val title: String, val defaultLabel: String) {
-    ACTIVITY("activity", "Занятие", "Без занятия"),
-    MOOD("moodEnergy", "Настроение", "Любое"),
-    LANGUAGE("language", "Язык", "Любой"),
-    DIVERSITY("diversity", "Разнообразие", "По умолчанию"),
+private enum class WaveFilter(val key: String, private val titleKey: TextKey, private val defaultKey: TextKey) {
+    ACTIVITY("activity", TextKey.ACTIVITY, TextKey.NO_ACTIVITY),
+    MOOD("moodEnergy", TextKey.MOOD, TextKey.ANY_MOOD),
+    LANGUAGE("language", TextKey.LANGUAGE, TextKey.ANY_LANGUAGE),
+    DIVERSITY("diversity", TextKey.DIVERSITY, TextKey.DEFAULT);
+
+    val title: String get() = text(titleKey)
+    val defaultLabel: String get() = text(defaultKey)
 }
 
 internal fun radioSeeds(radio: Radio): List<String> = if (radio.id != WAVE) listOf(radio.id) else
@@ -30,11 +35,14 @@ internal class YandexMusicWaveScreen(
     private val session: YandexMusicSession,
 ) {
     fun homeCards(): List<Shelf> = listOf(
-        Shelf.Item(waveRadio(emptyMap(), title = "Моя волна", defaultSubtitle = "Играть без фильтров")),
+        Shelf.Item(waveRadio(
+            emptyMap(), title = text(TextKey.MY_WAVE),
+            defaultSubtitle = text(TextKey.PLAY_WITHOUT_FILTERS),
+        )),
         Shelf.Category(
             id = "my-wave-settings",
-            title = "Настройки волны",
-            subtitle = "Занятие, настроение, язык",
+            title = text(TextKey.WAVE_SETTINGS),
+            subtitle = text(TextKey.WAVE_SETTINGS_SUMMARY),
             image = WaveArtwork.settings,
             //backgroundColor = "#A365EF",
             feed = Screen().overview(emptyMap()),
@@ -53,7 +61,7 @@ internal class YandexMusicWaveScreen(
         fun overview(selected: Map<String, Choice>): Feed<Shelf> = feed {
             val recommended = optionalRadioData { stations.loadAll() }
             buildList {
-                add(Shelf.Item(waveRadio(selected, title = "Запустить Мою волну")))
+                add(Shelf.Item(waveRadio(selected, title = text(TextKey.START_MY_WAVE))))
                 for (filter in WaveFilter.entries) {
                     add(Shelf.Category(
                         id = "wave-filter:${filter.key}:${selectionId(selected)}",
@@ -63,13 +71,13 @@ internal class YandexMusicWaveScreen(
                     ))
                 }
                 if (selected.isNotEmpty()) {
-                    add(Shelf.Category("wave-reset", "Сбросить настройки", feed = overview(emptyMap())))
+                    add(Shelf.Category("wave-reset", text(TextKey.RESET_SETTINGS), feed = overview(emptyMap())))
                 }
                 if (!recommended.isNullOrEmpty()) {
-                    add(Shelf.Lists.Items("wave-stations", "Рекомендованные станции", recommended))
+                    add(Shelf.Lists.Items("wave-stations", text(TextKey.RECOMMENDED_STATIONS), recommended))
                 } else {
-                    val message = if (recommended == null) "Не удалось загрузить станции" else "Нет рекомендаций"
-                    add(Shelf.Category("wave-stations-unavailable", "Рекомендованные станции", subtitle = message))
+                    val message = if (recommended == null) text(TextKey.STATIONS_LOAD_FAILED) else text(TextKey.NO_RECOMMENDATIONS)
+                    add(Shelf.Category("wave-stations-unavailable", text(TextKey.RECOMMENDED_STATIONS), subtitle = message))
                 }
             }
         }
@@ -77,7 +85,7 @@ internal class YandexMusicWaveScreen(
         private fun picker(filter: WaveFilter, selected: Map<String, Choice>): Feed<Shelf> = feed {
             val options = choices(settings.loadAll().single(), filter)
             if (options.isEmpty()) {
-                listOf(Shelf.Category("wave-no-options:${filter.key}", "Нет доступных вариантов"))
+                listOf(Shelf.Category("wave-no-options:${filter.key}", text(TextKey.NO_OPTIONS)))
             } else {
                 (listOf(null) + options).mapIndexed { index, choice ->
                     val checked = choice?.seed == selected[filter.key]?.seed
@@ -85,8 +93,8 @@ internal class YandexMusicWaveScreen(
                     val label = choice?.title ?: filter.defaultLabel
                     Shelf.Category(
                         id = "wave-option:${filter.key}:$index:${selectionId(updated)}",
-                        title = if (checked) "✓ $label" else label,
-                        subtitle = if (checked) "Выбрано" else null,
+                        title = if (checked) text(TextKey.SELECTED_OPTION, label) else label,
+                        subtitle = if (checked) text(TextKey.SELECTED) else null,
                         feed = overview(updated),
                     )
                 }

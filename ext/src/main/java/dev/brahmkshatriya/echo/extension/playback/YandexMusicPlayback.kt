@@ -1,5 +1,7 @@
 package dev.brahmkshatriya.echo.extension.playback
 
+import dev.brahmkshatriya.echo.extension.i18n.TextKey
+import dev.brahmkshatriya.echo.extension.i18n.MenuLocalization.text
 import dev.brahmkshatriya.echo.common.helpers.ContinuationCallback.Companion.await
 import dev.brahmkshatriya.echo.common.models.Streamable
 import dev.brahmkshatriya.echo.common.models.Streamable.Media.Companion.toServerMedia
@@ -34,12 +36,12 @@ internal class YandexMusicPlayback(private val http: OkHttpClient) {
             Streamable.server(
                 id = "mp3:$trackId:${option.bitrate}",
                 quality = option.bitrate,
-                title = "MP3 ${option.bitrate} kbps",
+                title = text(TextKey.MP3_QUALITY, option.bitrate),
                 extras = mapOf("trackId" to trackId),
             )
         }.let { mp3 ->
             if (losslessFile(token, trackId) == null) mp3 else listOf(
-                Streamable.server("flac:$trackId", Int.MAX_VALUE, "FLAC", mapOf("trackId" to trackId)),
+                Streamable.server("flac:$trackId", Int.MAX_VALUE, text(TextKey.FLAC_QUALITY), mapOf("trackId" to trackId)),
             ) + mp3
         }
 

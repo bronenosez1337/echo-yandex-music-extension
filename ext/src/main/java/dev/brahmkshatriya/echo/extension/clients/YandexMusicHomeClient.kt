@@ -1,5 +1,7 @@
 package dev.brahmkshatriya.echo.extension.clients
 
+import dev.brahmkshatriya.echo.extension.i18n.TextKey
+import dev.brahmkshatriya.echo.extension.i18n.MenuLocalization.text
 import dev.brahmkshatriya.echo.common.clients.HomeFeedClient
 import dev.brahmkshatriya.echo.common.helpers.Page
 import dev.brahmkshatriya.echo.common.helpers.PagedData
@@ -20,7 +22,10 @@ internal class YandexMusicHomeClient(
     private val wave: YandexMusicWaveScreen,
 ) : HomeFeedClient {
     override suspend fun loadHomeFeed(): Feed<Shelf> = Feed(
-        listOf(Tab("for-you", "Для вас"), Tab("chart", "Чарт")),
+        listOf(
+            Tab("for-you", text(TextKey.FOR_YOU)),
+            Tab("chart", text(TextKey.CHART)),
+        ),
     ) { tab ->
         if (tab?.id == "chart") {
             Feed.Data(PagedData.Single<Shelf> {
@@ -34,14 +39,18 @@ internal class YandexMusicHomeClient(
 
     internal fun forYouPages(): PagedData<Shelf> = PagedData.Continuous { continuation ->
         when (continuation) {
-            null -> Page(listOf(Shelf.Category("my-wave-header", "Моя Волна")) + wave.homeCards(), "playlists")
+            null -> Page(
+                listOf(Shelf.Category("my-wave-header", text(TextKey.MY_WAVE))) + wave.homeCards(),
+                "playlists",
+            )
             "playlists" -> {
                 val playlists = homeResult("feed").objects("generatedPlaylists").mapNotNull { row ->
                     row.obj("data")?.toSearchPlaylist(session.user?.id)
                         ?.let { it.copy(extras = it.extras + ("generated" to "true"), isShareable = false) }
                 }.distinctBy { it.id }
+                val title = text(TextKey.SMART_PLAYLISTS)
                 Page(if (playlists.isEmpty()) emptyList() else
-                    listOf(Shelf.Lists.Items("browse-smart", "Умные плейлисты", playlists)), null)
+                    listOf(Shelf.Lists.Items("browse-smart", title, playlists)), null)
             }
             else -> Page(emptyList(), null)
         }

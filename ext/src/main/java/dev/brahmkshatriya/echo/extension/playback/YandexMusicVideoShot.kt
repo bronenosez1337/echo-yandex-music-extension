@@ -1,5 +1,7 @@
 package dev.brahmkshatriya.echo.extension.playback
 
+import dev.brahmkshatriya.echo.extension.i18n.TextKey
+import dev.brahmkshatriya.echo.extension.i18n.MenuLocalization.text
 import dev.brahmkshatriya.echo.common.models.Streamable
 import dev.brahmkshatriya.echo.common.models.Streamable.Media.Companion.toBackgroundMedia
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
@@ -14,7 +16,7 @@ internal object YandexMusicVideoShot {
         }?.toString()
 
     fun background(trackId: String, value: String?): Streamable? = url(value)?.let {
-        Streamable.background("yandex-video:$trackId", 0, "Видеошот", mapOf(EXTRA to it))
+        Streamable.background("yandex-video:$trackId", 0, text(TextKey.VIDEO_SHOT), mapOf(EXTRA to it))
     }
 
     fun resolve(stream: Streamable): Streamable.Media.Background =

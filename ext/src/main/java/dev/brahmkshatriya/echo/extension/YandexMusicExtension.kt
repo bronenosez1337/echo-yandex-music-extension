@@ -1,5 +1,7 @@
 package dev.brahmkshatriya.echo.extension
 
+import dev.brahmkshatriya.echo.extension.i18n.TextKey
+import dev.brahmkshatriya.echo.extension.i18n.MenuLocalization.text
 import dev.brahmkshatriya.echo.extension.playback.FckCensor
 import dev.brahmkshatriya.echo.extension.playback.YandexMusicPlayback
 import dev.brahmkshatriya.echo.extension.playback.YandexMusicClipPlayback
@@ -70,8 +72,8 @@ class YandexMusicExtension private constructor(private val clients: Clients) :
     override suspend fun getCurrentUser(): User? = clients.login.getCurrentUser()
 
     override suspend fun getSettingItems(): List<Setting> = listOf(
-        SettingSwitch("Альтернативное аудио FckCensor", FckCensor.KEY,
-            "Добавляет отдельный аудиосервер GitHub для треков из каталога FckCensor", false),
+        SettingSwitch(text(TextKey.FCK_CENSOR_SETTING), FckCensor.KEY,
+            text(TextKey.FCK_CENSOR_DESCRIPTION), false),
     )
     override fun setSettings(settings: Settings) {
         clients.fckCensor.enabled = { settings.getBoolean(FckCensor.KEY) == true }
