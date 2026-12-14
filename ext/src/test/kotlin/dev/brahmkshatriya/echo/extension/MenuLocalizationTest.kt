@@ -122,12 +122,12 @@ class MenuLocalizationTest {
             user = User("1", "Test", extras = mapOf(YandexMusicSession.TOKEN to "test"))
         }
         val client = YandexMusicHomeClient(api, session, Feed.Buttons.EMPTY, YandexMusicWaveScreen(api.rotor, session))
-        val pages = client.forYouPages()
-        val first = pages.loadPage(null)
+        val feed = client.loadHomeFeed()
+        val first = feed.getPagedData(feed.tabs.first()).pagedData.loadPage(null)
         val waveTitle = if (russian) "Моя волна" else "My Wave"
         assertEquals(listOf(waveTitle, waveTitle, if (russian) "Настройки волны" else "Wave settings"),
-            first.data.map { it.title })
-        val smart = pages.loadPage(checkNotNull(first.continuation)).data.single() as Shelf.Lists.Items
+            first.data.take(3).map { it.title })
+        val smart = first.data.drop(3).single() as Shelf.Lists.Items
         assertEquals("browse-smart", smart.id)
         assertEquals(if (russian) "Умные плейлисты" else "Smart playlists", smart.title)
         assertEquals("Плейлист дня", smart.list.single().title)
