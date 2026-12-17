@@ -23,6 +23,7 @@ internal class FckCensor(
     private val now: () -> Long = { System.nanoTime() / 1_000_000 },
 ) {
     @Volatile var enabled: () -> Boolean = { false }
+    @Volatile var downloadEnabled: () -> Boolean = { false }
     private val audio = client.newBuilder().followRedirects(false).followSslRedirects(false).build()
     private val index = audio.newBuilder().callTimeout(2, TimeUnit.SECONDS).build()
     private val lock = Mutex()
@@ -30,7 +31,15 @@ internal class FckCensor(
     private var etag: String? = null
     private var refreshAt: Long? = null
 
-    suspend fun url(trackId: String): HttpUrl? {
+    suspend fun url(trackId: String): HttpUrl? = catalogUrl(trackId) { enabled() }
+
+    suspend fun downloadMedia(trackId: String, sourceId: String): Streamable.Media? {
+        val url = catalogUrl(trackId) { downloadEnabled() } ?: return null
+        if (!downloadEnabled() || !hasAudio(url) || !downloadEnabled()) return null
+        return media(url, PREFIX + sourceId)
+    }
+
+    private suspend fun catalogUrl(trackId: String, enabled: () -> Boolean): HttpUrl? {
         if (!enabled()) return null
         return lock.withLock {
             if (!enabled()) return@withLock null
@@ -122,6 +131,7 @@ internal class FckCensor(
 
     companion object {
         const val KEY = "fck_censor_enabled"
+        const val DOWNLOAD_KEY = "fck_censor_download_enabled"
         const val PREFIX = "fckcensor:"
         private const val REPO = "Hazzz895/FckCensorData"
         private const val INDEX_URL = "https://raw.githubusercontent.com/$REPO/main/list.json"

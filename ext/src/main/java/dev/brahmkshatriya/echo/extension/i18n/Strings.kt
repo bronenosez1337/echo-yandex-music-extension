@@ -56,6 +56,8 @@ internal enum class TextKey(val en: String, val ru: String) {
     OAUTH_TOKEN("OAuth token", "OAuth-токен"),
     INVALID_OAUTH_TOKEN("Enter a valid OAuth token", "Введите корректный OAuth-токен"),
     YANDEX_VIDEO("Yandex Music Video", "Видео Яндекс Музыки"),
+    FCK_CENSOR_DOWNLOAD_SETTING("Download via FckCensor", "Скачивать через FckCensor"),
+    FCK_CENSOR_DOWNLOAD_DESCRIPTION("Prefer FckCensor for downloads when available; otherwise download from Yandex Music", "Скачивает через FckCensor, если источник доступен, иначе — из Яндекс Музыки"),
     FCK_CENSOR_SOURCE("FckCensor (GitHub)", "FckCensor (GitHub)"),
     MP3_QUALITY("MP3 %d kbps", "MP3 %d кбит/с"),
     FLAC_QUALITY("FLAC", "FLAC"),

@@ -74,9 +74,12 @@ class YandexMusicExtension private constructor(private val clients: Clients) :
     override suspend fun getSettingItems(): List<Setting> = listOf(
         SettingSwitch(text(TextKey.FCK_CENSOR_SETTING), FckCensor.KEY,
             text(TextKey.FCK_CENSOR_DESCRIPTION), false),
+        SettingSwitch(text(TextKey.FCK_CENSOR_DOWNLOAD_SETTING), FckCensor.DOWNLOAD_KEY,
+            text(TextKey.FCK_CENSOR_DOWNLOAD_DESCRIPTION), false),
     )
     override fun setSettings(settings: Settings) {
         clients.fckCensor.enabled = { settings.getBoolean(FckCensor.KEY) == true }
+        clients.fckCensor.downloadEnabled = { settings.getBoolean(FckCensor.DOWNLOAD_KEY) == true }
     }
 
     override suspend fun onTrackChanged(details: TrackDetails?) = clients.radioFeedback.onTrackChanged(details)

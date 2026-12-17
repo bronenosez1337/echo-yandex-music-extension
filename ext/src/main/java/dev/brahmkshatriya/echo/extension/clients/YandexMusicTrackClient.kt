@@ -68,6 +68,11 @@ internal class YandexMusicTrackClient(
             }, session.playbackToken())
         }
         if (streamable.type == Streamable.MediaType.Background) return YandexMusicVideoShot.resolve(streamable)
+        if (isDownload) {
+            streamable.extras["trackId"]?.let { trackId ->
+                optionalAudio { fckCensor.downloadMedia(trackId, streamable.id) }?.let { return it }
+            }
+        }
         if (!streamable.id.startsWith(FckCensor.PREFIX)) {
             return playback.resolve(session.playbackToken(), streamable)
         }
