@@ -9,6 +9,7 @@ import dev.brahmkshatriya.echo.common.models.Shelf
 import dev.brahmkshatriya.echo.common.models.Tab
 import dev.brahmkshatriya.echo.common.models.Track
 import dev.brahmkshatriya.echo.extension.api.YandexMusicApi
+import dev.brahmkshatriya.echo.extension.mapping.image
 import dev.brahmkshatriya.echo.extension.mapping.obj
 import dev.brahmkshatriya.echo.extension.mapping.text
 import dev.brahmkshatriya.echo.extension.mapping.toSearchClip
@@ -52,7 +53,7 @@ internal class YandexMusicLibraryClient(
         val token = account.requireToken("Sign in to Yandex Music to open the library")
         val uid = checkNotNull(account.user).id
         if (type == LibraryTab.TRACKS) {
-            val tracks = loadLikedTracks(epoch, uid, token)
+            val tracks = loadLikedTracks(account)
             Feed.Data(PagedData.Single<Shelf> { tracks.map { Shelf.Item(it) } },
                 queueButtons.copy(showSearch = true, showSort = true, customTrackList = tracks))
         } else if (type == LibraryTab.CLIPS) {
@@ -62,7 +63,7 @@ internal class YandexMusicLibraryClient(
         } else {
             Feed.Data(PagedData.Single<Shelf> {
                 val rows = api.library(token, uid, type.path) as? JsonArray ?: error("Invalid Yandex Music library list")
-                rows.mapNotNull { row ->
+                val items = rows.mapNotNull { row ->
                     val item = row as? JsonObject ?: return@mapNotNull null
                     val media = when (type) {
                         LibraryTab.PLAYLISTS -> item.toSearchPlaylist(uid)?.copy(isSaveable = false)
@@ -75,6 +76,12 @@ internal class YandexMusicLibraryClient(
                     }
                     media?.let { Shelf.Item(it) }
                 }
+                if (type == LibraryTab.PLAYLISTS) {
+                    check(session.accountEpoch == epoch) { "Reopen playlists after changing accounts" }
+                    val cover = image(api.likedTracksCoverUri(token, uid))
+                    check(session.accountEpoch == epoch) { "Reopen playlists after changing accounts" }
+                    listOf(Shelf.Item(LikedTracksPlaylist.create(uid, cover))) + items
+                } else items
             }, Feed.Buttons.EMPTY)
         }
     }
@@ -106,8 +113,11 @@ internal class YandexMusicLibraryClient(
     private fun JsonObject.toLibraryClip(id: String): Track? =
         JsonObject(this + ("clipId" to kotlinx.serialization.json.JsonPrimitive(id))).toSearchClip()
 
-    private suspend fun loadLikedTracks(epoch: String, uid: String, token: String): List<Track> =
-        likedMetadataLock.withLock {
+    suspend fun loadLikedTracks(account: YandexMusicSession.AccountSnapshot): List<Track> {
+        val epoch = account.epoch
+        val token = account.requireToken("Sign in to Yandex Music to open liked tracks")
+        val uid = checkNotNull(account.user).id
+        return likedMetadataLock.withLock {
             check(session.accountEpoch == epoch) { "Reopen liked tracks after changing accounts" }
             if (metadataEpoch != epoch) {
                 likedMetadata.clear()
@@ -118,6 +128,7 @@ internal class YandexMusicLibraryClient(
             check(session.accountEpoch == epoch) { "Reopen liked tracks after changing accounts" }
             tracks
         }
+    }
 
     private fun lookupId(item: JsonObject): String? {
         val id = item.text("id")?.takeIf { it.isNotBlank() }

@@ -20,8 +20,13 @@ internal class YandexMusicPlaylistClient(
     private val session: YandexMusicSession,
     private val queueButtons: Feed.Buttons,
     private val homeResult: suspend (String) -> JsonObject,
+    private val likedTracks: suspend (YandexMusicSession.AccountSnapshot) -> List<Track>,
 ) : PlaylistClient {
     override suspend fun loadPlaylist(playlist: Playlist): Playlist {
+        if (LikedTracksPlaylist.matches(playlist)) {
+            val uid = likedTracksOwner(playlist, session.snapshot)
+            return LikedTracksPlaylist.create(uid, playlist.cover)
+        }
         val data = playlistData(playlist)
         val loaded = data.toSearchPlaylist()
         return (loaded ?: playlist).copy(
@@ -35,8 +40,21 @@ internal class YandexMusicPlaylistClient(
         )
     }
 
-    override suspend fun loadTracks(playlist: Playlist): Feed<Track> =
-        PagedData.Single { playlistData(playlist).homeTracks(session.canLikeTracks) }.toFeed(queueButtons)
+    override suspend fun loadTracks(playlist: Playlist): Feed<Track> {
+        if (LikedTracksPlaylist.matches(playlist)) {
+            val account = session.snapshot
+            likedTracksOwner(playlist, account)
+            return PagedData.Single { likedTracks(account) }.toFeed(queueButtons)
+        }
+        return PagedData.Single { playlistData(playlist).homeTracks(session.canLikeTracks) }.toFeed(queueButtons)
+    }
+
+    private fun likedTracksOwner(playlist: Playlist, account: YandexMusicSession.AccountSnapshot): String {
+        account.requireToken("Sign in to Yandex Music to open liked tracks")
+        val uid = checkNotNull(account.user).id
+        check(playlist.id == LikedTracksPlaylist.id(uid)) { "Reopen liked tracks after changing accounts" }
+        return uid
+    }
 
     override suspend fun loadFeed(playlist: Playlist): Feed<Shelf>? = null
 

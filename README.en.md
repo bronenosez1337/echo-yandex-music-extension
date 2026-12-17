@@ -22,6 +22,8 @@ Enable **FckCensor alternative audio** in the extension settings (off by default
 
 The separate **Download via FckCensor** setting is off by default. When enabled, downloads use FckCensor if it has accessible audio for the track. If no alternative is listed or the availability check fails, the selected original Yandex Music stream is downloaded instead. This setting does not affect playback or add a server to the list. The extension does not switch sources mid-file if the transfer fails after the check.
 
+My Playlists also includes Liked Tracks. This is a local view of your current likes, not a new playlist in Yandex Music. When Yandex Music provides cover art, Echo loads it over the network; the playlist remains available without it. To download the entire list, choose Download from the playlist menu in Echo (requires echoDown).
+
 ## My Wave
 
 In the **For You** tab, tap **My Wave** to start the default station. In **Wave Settings**, you can choose an activity, mood, language, and track variety, or open a recommended station. Check marks show the current selections, and you can reset them. Changes apply the next time you start My Wave without affecting the current queue. When you start My Wave again, the extension tries to begin with a track that has not played recently in that Wave. If all tracks in the first batch are familiar, it keeps the original order. During radio playback, the extension sends playback events to Yandex Music to improve recommendations. The Wave cards appear without waiting for playlists to load. If personalized playlists are available, they appear below the Wave cards in the **Playlists for You** section.

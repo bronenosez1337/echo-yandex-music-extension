@@ -1,6 +1,8 @@
 package dev.brahmkshatriya.echo.extension.api
 
 import dev.brahmkshatriya.echo.common.helpers.ContinuationCallback.Companion.await
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonElement
@@ -13,6 +15,7 @@ import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import java.io.IOException
 import javax.crypto.Mac
 import javax.crypto.spec.SecretKeySpec
 
@@ -86,6 +89,21 @@ internal class YandexMusicApi(private val http: OkHttpClient) {
 
     suspend fun playlist(token: String, uid: String, kind: String) =
         getObject(token, endpoint("users", uid, "playlists", kind).build(), "playlist", "playlist")
+
+    suspend fun likedTracksCoverUri(token: String, uid: String): String? = withTimeoutOrNull(2_000) {
+        // The stock client's collection identifies the favorites playlist by kind 3.
+        val url = endpoint("users", uid, "playlists", "3")
+            .addQueryParameter("rich-tracks", "false").build()
+        try {
+            getObject(token, url, "liked tracks cover").obj("cover")?.text("uri")
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: IOException) {
+            null
+        } catch (_: IllegalStateException) {
+            null
+        }
+    }
 
     suspend fun genres(token: String): JsonArray = transport.result(
         request(token, endpoint("genres").build()).build(), "genres",

@@ -1,9 +1,13 @@
 package dev.brahmkshatriya.echo.extension
 
 import dev.brahmkshatriya.echo.common.models.Feed
+import dev.brahmkshatriya.echo.common.models.ImageHolder.NetworkRequestImageHolder
+import dev.brahmkshatriya.echo.common.models.Playlist
+import dev.brahmkshatriya.echo.common.models.Shelf
 import dev.brahmkshatriya.echo.common.models.User
 import dev.brahmkshatriya.echo.extension.api.YandexMusicApi
 import dev.brahmkshatriya.echo.extension.clients.YandexMusicLibraryClient
+import dev.brahmkshatriya.echo.extension.clients.YandexMusicPlaylistClient
 import dev.brahmkshatriya.echo.extension.clients.YandexMusicSession
 import kotlinx.coroutines.runBlocking
 import okhttp3.FormBody
@@ -20,6 +24,8 @@ class YandexMusicLibraryTest {
     fun loadsAllTracksInBatchesAndPreservesLibraryOrder() = runBlocking {
         var likedIds = (1..120).toList()
         val requests = mutableListOf<String>()
+        var coverStatus = 200
+        var coverResult = """{"kind":3,"cover":{"type":"pic","uri":"music-avatars.music.yandex.net/get-music-user-playlist/fixture/cover/%%"}}"""
         val http = OkHttpClient.Builder().addInterceptor { chain ->
             val request = chain.request()
             val path = request.url.encodedPath
@@ -27,6 +33,12 @@ class YandexMusicLibraryTest {
             val result = when (path) {
                 "/users/1/likes/tracks" -> likedIds.joinToString(",", "{\"library\":{\"tracks\":[", "]}}") {
                     """{"id":"$it","albumId":"9"}"""
+                }
+                "/users/1/playlists/list" -> """[{"kind":12,"title":"Existing playlist"}]"""
+                "/users/1/playlists/3" -> {
+                    assertEquals("GET", request.method)
+                    assertEquals("false", request.url.queryParameter("rich-tracks"))
+                    coverResult
                 }
                 "/tracks" -> {
                     val body = request.body as FormBody
@@ -40,13 +52,15 @@ class YandexMusicLibraryTest {
                 }
                 else -> error("Unexpected request")
             }
-            Response.Builder().request(request).protocol(Protocol.HTTP_1_1).code(200).message("OK")
+            Response.Builder().request(request).protocol(Protocol.HTTP_1_1)
+                .code(if (request.url.encodedPath == "/users/1/playlists/3") coverStatus else 200).message("Test")
                 .body("""{"result":$result}""".toResponseBody()).build()
         }.build()
         val session = YandexMusicSession().apply {
             user = User("1", "Test", extras = mapOf(YandexMusicSession.TOKEN to "test"))
         }
-        val client = YandexMusicLibraryClient(YandexMusicApi(http), session, Feed.Buttons.EMPTY)
+        val api = YandexMusicApi(http)
+        val client = YandexMusicLibraryClient(api, session, Feed.Buttons.EMPTY)
         val feed = client
             .loadLibraryFeed().getPagedData(null)
         val expected = (1..120).map(Int::toString)
@@ -67,6 +81,38 @@ class YandexMusicLibraryTest {
         assertEquals(likedIds.map(Int::toString), refreshed.buttons?.customTrackList?.map { it.id })
         assertEquals(listOf("/users/1/likes/tracks", "/tracks"), requests)
         assertEquals(4, refreshed.pagedData.loadPage(null).data.size)
+
+        requests.clear()
+        val library = client.loadLibraryFeed()
+        val myPlaylists = library.tabs.single { it.id == "PLAYLISTS" }
+        val playlists = library.getPagedData(myPlaylists).pagedData.loadPage(null).data
+            .map { (it as Shelf.Item).media as Playlist }
+        assertEquals(listOf("1:liked-tracks", "1:12"), playlists.map { it.id })
+        val playlistClient = YandexMusicPlaylistClient(
+            api, session, Feed.Buttons.EMPTY, { error("Unexpected home request") }, client::loadLikedTracks,
+        )
+        val cover = playlists.first().cover as NetworkRequestImageHolder
+        assertEquals("https://music-avatars.music.yandex.net/get-music-user-playlist/fixture/cover/400x400", cover.request.url)
+        assertEquals(true, cover.request.headers.isNullOrEmpty())
+        val liked = playlistClient.loadPlaylist(playlists.first())
+        assertEquals(cover, liked.cover)
+        assertEquals(false, liked.isEditable)
+        assertEquals(false, liked.isSaveable)
+        assertEquals(false, liked.isShareable)
+        likedIds = listOf(2, 121, 1)
+        val fromPlaylist = playlistClient.loadTracks(liked).getPagedData(null).pagedData.loadAll()
+        assertEquals(listOf("2", "121", "1"), fromPlaylist.map { it.id })
+        assertEquals(listOf("/users/1/playlists/list", "/users/1/playlists/3", "/users/1/likes/tracks"), requests)
+
+        for ((status, result) in listOf(200 to "{}", 200 to "not json", 503 to "{}")) {
+            coverStatus = status
+            coverResult = result
+            val withoutCover = library.getPagedData(myPlaylists).pagedData.loadPage(null).data
+                .map { (it as Shelf.Item).media as Playlist }
+            assertEquals(playlists.map { it.id }, withoutCover.map { it.id })
+            assertNull(withoutCover.first().cover)
+        }
+        likedIds = listOf(121, 3, 3, 1)
 
         requests.clear()
         session.user = User("1", "Test", extras = mapOf(YandexMusicSession.TOKEN to "changed"))
@@ -99,7 +145,8 @@ class YandexMusicLibraryTest {
         val session = YandexMusicSession().apply {
             user = User("1", "Test", extras = mapOf(YandexMusicSession.TOKEN to "test"))
         }
-        val client = YandexMusicLibraryClient(YandexMusicApi(http), session, Feed.Buttons.EMPTY)
+        val api = YandexMusicApi(http)
+        val client = YandexMusicLibraryClient(api, session, Feed.Buttons.EMPTY)
         val page = client.loadLibraryFeed().getPagedData(dev.brahmkshatriya.echo.common.models.Tab("CLIPS", "Clips"))
             .pagedData.loadPage(null)
         assertEquals((1..53).map { "clip:$it" }, page.data.map {
