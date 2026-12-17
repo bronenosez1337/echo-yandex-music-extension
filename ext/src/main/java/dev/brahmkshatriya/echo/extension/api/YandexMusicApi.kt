@@ -18,6 +18,7 @@ import javax.crypto.spec.SecretKeySpec
 
 internal class YandexMusicApi(private val http: OkHttpClient) {
     private val transport = YandexMusicTransport(http)
+    val profile = YandexIdApi(transport)
     val rotor = YandexMusicRadioApi(transport)
     val clipPlayer = YandexMusicClipApi(http)
 

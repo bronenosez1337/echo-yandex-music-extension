@@ -4,6 +4,7 @@ import dev.brahmkshatriya.echo.extension.i18n.TextKey
 import dev.brahmkshatriya.echo.extension.i18n.MenuLocalization.text
 import dev.brahmkshatriya.echo.common.clients.LoginClient
 import dev.brahmkshatriya.echo.common.helpers.WebViewRequest
+import dev.brahmkshatriya.echo.common.models.ImageHolder.Companion.toImageHolder
 import dev.brahmkshatriya.echo.common.models.NetworkRequest
 import dev.brahmkshatriya.echo.common.models.User
 import dev.brahmkshatriya.echo.extension.api.YandexMusicOAuth
@@ -40,7 +41,8 @@ internal class YandexMusicLoginClient(
 
     private suspend fun loginWithToken(token: String): List<User> {
         require(token.isNotEmpty() && token.all { it in '!'..'~' }) { text(TextKey.INVALID_OAUTH_TOKEN) }
-        return listOf(api.signIn(token).toUser(extras = mapOf(YandexMusicSession.TOKEN to token)))
+        val user = api.signIn(token).toUser(extras = mapOf(YandexMusicSession.TOKEN to token))
+        return listOf(user.copy(cover = api.profile.avatarUrl(token)?.toImageHolder()))
     }
 
     override val webViewRequest: WebViewRequest<List<User>>
