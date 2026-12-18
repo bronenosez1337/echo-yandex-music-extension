@@ -14,6 +14,7 @@ import dev.brahmkshatriya.echo.extension.mapping.objects
 import dev.brahmkshatriya.echo.extension.mapping.recommendedStations
 import dev.brahmkshatriya.echo.extension.mapping.stationSeed
 import dev.brahmkshatriya.echo.extension.mapping.text
+import dev.brahmkshatriya.echo.extension.mapping.wheelSeeds
 import kotlinx.serialization.json.JsonObject
 
 internal const val WAVE = "user:onyourwave"
@@ -27,27 +28,22 @@ private enum class WaveFilter(val key: String, private val titleKey: TextKey, pr
     val defaultLabel: String get() = text(defaultKey)
 }
 
-internal fun radioSeeds(radio: Radio): List<String> = if (radio.id != WAVE) listOf(radio.id) else
-    (listOf(WAVE) + WaveFilter.entries.mapNotNull { radio.extras["wave.${it.key}"] }).distinct()
+internal fun radioSeeds(radio: Radio): List<String> = when {
+    radio.id == WAVE -> (listOf(WAVE) + WaveFilter.entries.mapNotNull { radio.extras["wave.${it.key}"] }).distinct()
+    else -> radio.wheelSeeds() ?: listOf(radio.id)
+}
 
 internal class YandexMusicWaveScreen(
     private val api: YandexMusicRadioApi,
     private val session: YandexMusicSession,
 ) {
-    fun homeCards(): List<Shelf> = listOf(
-        Shelf.Item(waveRadio(
-            emptyMap(), title = text(TextKey.MY_WAVE),
-            defaultSubtitle = text(TextKey.PLAY_WITHOUT_FILTERS),
-        )),
-        Shelf.Category(
-            id = "my-wave-settings",
-            title = text(TextKey.WAVE_SETTINGS),
-            subtitle = text(TextKey.WAVE_SETTINGS_SUMMARY),
-            image = WaveArtwork.settings,
-            //backgroundColor = "#A365EF",
-            feed = Screen().overview(emptyMap()),
-        ),
-    )
+    suspend fun settingsData(): Feed.Data<Shelf> =
+        Screen().overview(emptyMap()).getPagedData(null).copy(background = WaveArtwork.settings)
+
+    fun homeCard(): Shelf = Shelf.Item(waveRadio(
+        emptyMap(), title = text(TextKey.MY_WAVE),
+        defaultSubtitle = text(TextKey.PLAY_WITHOUT_FILTERS),
+    ))
 
     private data class Choice(val title: String, val seed: String)
 

@@ -120,8 +120,11 @@ class MenuLocalizationTest {
     private suspend fun checkHomeSections(russian: Boolean) {
         val api = YandexMusicApi(OkHttpClient.Builder().addInterceptor { chain ->
             val request = chain.request()
-            assertEquals("/feed", request.url.encodedPath)
-            val body = """{"result":{"generatedPlaylists":[{"data":{"kind":42,"title":"Плейлист дня"}}]}}"""
+            val body = when (request.url.encodedPath) {
+                "/wheel/new" -> """{"items":[{"type":"WAVE","data":{"wave":{"name":"Radio","seeds":["genre:rock"]}}}]}"""
+                "/feed" -> """{"result":{"generatedPlaylists":[{"data":{"kind":42,"title":"Плейлист дня"}}]}}"""
+                else -> error("Unexpected home endpoint")
+            }
             Response.Builder().request(request).protocol(Protocol.HTTP_1_1).code(200).message("OK")
                 .body(body.toResponseBody()).build()
         }.build())
@@ -132,9 +135,13 @@ class MenuLocalizationTest {
         val feed = client.loadHomeFeed()
         val first = feed.getPagedData(feed.tabs.first()).pagedData.loadPage(null)
         val waveTitle = if (russian) "Моя волна" else "My Wave"
-        assertEquals(listOf(waveTitle, waveTitle, if (russian) "Настройки волны" else "Wave settings"),
-            first.data.take(3).map { it.title })
-        val smart = first.data.drop(3).single() as Shelf.Lists.Items
+        assertEquals(listOf(waveTitle, waveTitle), first.data.take(2).map { it.title })
+        val settingsTab = feed.tabs.single { it.id == "wave-settings" }
+        assertEquals(text(TextKey.WAVE_SETTINGS), settingsTab.title)
+        val (waves, smart) = first.data.drop(2).map { it as Shelf.Lists.Items }
+        assertEquals("browse-wave-suggestions", waves.id)
+        assertEquals(text(TextKey.WAVE_SUGGESTIONS), waves.title)
+        assertEquals("Radio", waves.list.single().title)
         assertEquals("browse-smart", smart.id)
         assertEquals(if (russian) "Умные плейлисты" else "Smart playlists", smart.title)
         assertEquals("Плейлист дня", smart.list.single().title)

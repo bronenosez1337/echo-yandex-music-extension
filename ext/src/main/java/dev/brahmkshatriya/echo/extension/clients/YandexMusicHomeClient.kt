@@ -13,9 +13,13 @@ import dev.brahmkshatriya.echo.extension.i18n.TextKey
 import dev.brahmkshatriya.echo.extension.mapping.homeTracks
 import dev.brahmkshatriya.echo.extension.mapping.obj
 import dev.brahmkshatriya.echo.extension.mapping.toSearchPlaylist
+import dev.brahmkshatriya.echo.extension.mapping.toWaveSuggestions
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import java.io.IOException
@@ -27,25 +31,35 @@ internal class YandexMusicHomeClient(
     private val queueButtons: Feed.Buttons,
     private val wave: YandexMusicWaveScreen,
 ) : HomeFeedClient {
-    override suspend fun loadHomeFeed(): Feed<Shelf> {
+    override suspend fun loadHomeFeed(): Feed<Shelf> = coroutineScope {
         // Resolve this before Echo receives a replacement PagingSource. During this suspend,
         // Echo can continue rendering its prior cached feed instead of an empty refresh page.
+        val suggestions = async { loadWaveSuggestionsShelf() }
         val smartPlaylists = loadSmartPlaylistShelf()
-        return Feed(
+        val sections = listOfNotNull(suggestions.await()) + smartPlaylists
+        Feed(
             listOf(
                 Tab("for-you", text(TextKey.FOR_YOU)),
+                Tab(WAVE_SETTINGS_TAB, text(TextKey.WAVE_SETTINGS)),
                 Tab("chart", text(TextKey.CHART)),
             ),
         ) { tab ->
-            if (tab?.id == "chart") {
-                Feed.Data(PagedData.Single<Shelf> {
-                    homeResult("landing3/chart").obj("chart")
-                        ?.homeTracks(session.canLikeTracks).orEmpty().map { Shelf.Item(it) }
-                }, queueButtons)
-            } else {
-                Feed.Data(forYouPages(smartPlaylists), Feed.Buttons.EMPTY)
+            // Echo caches tab IDs, but drops the navigation feed of a Shelf.Category.
+            when (tab?.id) {
+                WAVE_SETTINGS_TAB -> wave.settingsData()
+                "chart" -> {
+                    Feed.Data(PagedData.Single<Shelf> {
+                        homeResult("landing3/chart").obj("chart")
+                            ?.homeTracks(session.canLikeTracks).orEmpty().map { Shelf.Item(it) }
+                    }, queueButtons)
+                }
+                else -> Feed.Data(forYouPages(sections), Feed.Buttons.EMPTY)
             }
         }
+    }
+
+    private companion object {
+        const val WAVE_SETTINGS_TAB = "wave-settings"
     }
 
     private data class SmartPlaylistScope(val accountEpoch: String, val language: String)
@@ -54,8 +68,29 @@ internal class YandexMusicHomeClient(
     private val smartPlaylistLock = Mutex()
     private var smartPlaylistCache: SmartPlaylistCache? = null
 
-    internal fun forYouPages(smartPlaylists: List<Shelf>): PagedData<Shelf> = PagedData.Single {
-        listOf(Shelf.Category("my-wave-header", text(TextKey.MY_WAVE))) + wave.homeCards() + smartPlaylists
+    internal fun forYouPages(sections: List<Shelf>): PagedData<Shelf> = PagedData.Single {
+        listOf(Shelf.Category("my-wave-header", text(TextKey.MY_WAVE)), wave.homeCard()) + sections
+    }
+
+    private suspend fun loadWaveSuggestionsShelf(): Shelf? {
+        val account = session.snapshot
+        val token = account.token ?: return null
+        val locale = Locale.getDefault()
+        val suggestions = try {
+            withTimeoutOrNull(3_000) { api.rotor.waveSuggestions(token, WAVE).toWaveSuggestions() }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: IOException) {
+            null
+        } catch (_: IllegalStateException) {
+            null
+        }
+        if (suggestions.isNullOrEmpty() || session.accountEpoch != account.epoch ||
+            languageCode() != languageCode(locale)) return null
+        return Shelf.Lists.Items(
+            "browse-wave-suggestions", text(TextKey.WAVE_SUGGESTIONS, locale = locale), suggestions,
+            type = Shelf.Lists.Type.Grid,
+        )
     }
 
     private suspend fun loadSmartPlaylistShelf(): List<Shelf> {

@@ -2,6 +2,7 @@ package dev.brahmkshatriya.echo.extension
 
 import dev.brahmkshatriya.echo.common.models.Feed.Companion.pagedDataOfFirst
 import dev.brahmkshatriya.echo.common.models.Radio
+import dev.brahmkshatriya.echo.common.models.ImageHolder.ResourceUriImageHolder
 import dev.brahmkshatriya.echo.common.models.Shelf
 import dev.brahmkshatriya.echo.common.models.Track
 import dev.brahmkshatriya.echo.common.models.User
@@ -23,6 +24,7 @@ import okio.Buffer
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class YandexMusicRadioTest {
@@ -43,18 +45,15 @@ class YandexMusicRadioTest {
                 else -> error("Unexpected request")
             }
         }
-        val (playCard, settingsCard) = YandexMusicWaveScreen(api, session).homeCards()
+        val wave = YandexMusicWaveScreen(api, session)
+        val playCard = wave.homeCard()
         val defaultWave = (playCard as Shelf.Item).media as Radio
         assertEquals(text(TextKey.MY_WAVE), defaultWave.title)
         assertEquals(listOf("user:onyourwave"), radioSeeds(defaultWave))
         assertNotNull(defaultWave.cover)
-        val root = settingsCard as Shelf.Category
-        assertEquals("my-wave-settings", root.id)
-        assertNotNull(root.image)
-        assertNull(root.backgroundColor)
-        val rootFeed = checkNotNull(root.feed)
-        assertEquals(emptyList<Any>(), rootFeed.tabs)
-        val overview = rootFeed.pagedDataOfFirst().loadAll()
+        val settings = wave.settingsData()
+        assertTrue(settings.background is ResourceUriImageHolder)
+        val overview = settings.pagedData.loadAll()
         val activities = overview.openWaveRow(text(TextKey.ACTIVITY))
         assertEquals(text(TextKey.SELECTED), activities.filterIsInstance<Shelf.Category>().single { it.title == text(TextKey.SELECTED_OPTION, text(TextKey.NO_ACTIVITY)) }.subtitle)
         val work = activities.openWaveRow("Work")

@@ -36,8 +36,8 @@ internal class YandexMusicLibraryClient(
     private enum class LibraryTab(private val titleKey: TextKey, val path: String) {
         TRACKS(TextKey.LIKED_TRACKS, "likes/tracks"),
         PLAYLISTS(TextKey.MY_PLAYLISTS, "playlists/list"),
-        CLIPS(TextKey.LIKED_CLIPS, "likes/clips"),
         LIKED_PLAYLISTS(TextKey.LIKED_PLAYLISTS, "likes/playlists"),
+        CLIPS(TextKey.LIKED_CLIPS, "likes/clips"),
         ALBUMS(TextKey.ALBUMS, "likes/albums"),
         ARTISTS(TextKey.PERFORMERS, "likes/artists");
 

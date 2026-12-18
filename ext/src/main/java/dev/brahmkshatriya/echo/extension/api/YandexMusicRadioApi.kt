@@ -14,6 +14,23 @@ import okhttp3.RequestBody.Companion.toRequestBody
 internal class YandexMusicRadioApi(private val transport: YandexMusicTransport) {
     constructor(http: OkHttpClient) : this(YandexMusicTransport(http))
 
+    suspend fun waveSuggestions(token: String, seed: String): JsonObject {
+        // The Wheel web endpoint returns its items at the root, not under result.
+        val url = transport.endpoint("wheel", "new").host("api.music.yandex.ru").build()
+        val body = buildJsonObject {
+            put("context", buildJsonObject {
+                put("type", "WAVE")
+                put("data", buildJsonObject { putJsonArray("seeds") { add(seed) } })
+            })
+            putJsonArray("feedbacks") { }
+        }
+        val request = YandexMusicRequests.request(token, url)
+            .post(body.toString().toRequestBody("application/json".toMediaType()))
+            .build()
+        return transport.json(request, "wave suggestions") as? JsonObject
+            ?: error("Invalid Yandex Music wave suggestions response")
+    }
+
     suspend fun recommended(token: String) = call(token, "recommended stations", "stations", "dashboard")
 
     suspend fun waveSettings(token: String) = call(
