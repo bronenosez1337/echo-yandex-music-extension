@@ -27,13 +27,19 @@ internal class YandexMusicPlaybackApi(private val transport: YandexMusicTranspor
 
     suspend fun downloadInfo(token: String, trackId: String): String {
         val url = transport.endpoint("tracks", trackId, "download-info").build()
-        return transport.text(YandexMusicRequests.request(token, url).build(), "stream lookup")
+        val request = Request.Builder().url(url)
+            .header("Authorization", "OAuth $token")
+            .header("User-Agent", MP3_USER_AGENT)
+            .header("Content-Type", "application/json")
+            .build()
+        return transport.text(request, "stream lookup")
     }
 
     suspend fun legacyDownloadInfo(url: HttpUrl): String =
-        transport.text(Request.Builder().url(url).build(), "stream resolution")
+        transport.text(Request.Builder().url(url).header("User-Agent", MP3_USER_AGENT).build(), "stream resolution")
 
     private companion object {
+        const val MP3_USER_AGENT = "Yandex-Music-API"
         const val FILE_CODECS = "flac,flac-mp4,mp3,aac,he-aac,aac-mp4,he-aac-mp4"
         const val FILE_INFO_SIGN_KEY = "p93jhgh689SBReK6ghtw62"
     }
