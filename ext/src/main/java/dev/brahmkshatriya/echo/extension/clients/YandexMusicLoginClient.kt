@@ -12,6 +12,7 @@ import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import java.security.SecureRandom
 import dev.brahmkshatriya.echo.extension.api.YandexMusicApi
 import dev.brahmkshatriya.echo.extension.mapping.toUser
+import dev.brahmkshatriya.echo.extension.session.YandexMusicSession
 
 internal class YandexMusicLoginClient(
     private val api: YandexMusicApi,

@@ -6,8 +6,8 @@ import dev.brahmkshatriya.echo.common.models.TrackDetails
 import dev.brahmkshatriya.echo.common.models.User
 import dev.brahmkshatriya.echo.extension.api.YandexMusicRadioApi
 import dev.brahmkshatriya.echo.extension.clients.YandexMusicRadioClient
-import dev.brahmkshatriya.echo.extension.clients.YandexMusicRadioFeedbackClient
-import dev.brahmkshatriya.echo.extension.clients.YandexMusicSession
+import dev.brahmkshatriya.echo.extension.radio.YandexMusicRadioFeedbackClient
+import dev.brahmkshatriya.echo.extension.session.YandexMusicSession
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject

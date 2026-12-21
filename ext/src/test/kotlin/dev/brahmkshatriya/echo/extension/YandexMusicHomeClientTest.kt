@@ -10,8 +10,11 @@ import dev.brahmkshatriya.echo.common.models.User
 import dev.brahmkshatriya.echo.extension.api.YandexMusicApi
 import dev.brahmkshatriya.echo.extension.clients.YandexMusicHomeClient
 import dev.brahmkshatriya.echo.extension.clients.YandexMusicRadioClient
-import dev.brahmkshatriya.echo.extension.clients.YandexMusicSession
-import dev.brahmkshatriya.echo.extension.clients.YandexMusicWaveScreen
+import dev.brahmkshatriya.echo.extension.session.YandexMusicSession
+import dev.brahmkshatriya.echo.extension.radio.YandexMusicWaveScreen
+import dev.brahmkshatriya.echo.common.settings.SettingCategory
+import dev.brahmkshatriya.echo.common.settings.SettingList
+import dev.brahmkshatriya.echo.extension.ui.ShelfLayout
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -44,7 +47,7 @@ class YandexMusicHomeClientTest {
         assertTrue(shelves.filterIsInstance<Shelf.Category>().any { it.id.startsWith("wave-filter:activity:") && it.feed != null })
     }
 
-    @Test fun suggestedWavesUseTheWheelGridAndPlayWithAllSeeds() = runBlocking {
+    @Test fun suggestedWavesPlayWithAllSeedsInEitherLayout() = runBlocking {
         val fixture = SmartPlaylists()
         fixture.wheelResponse = 200 to """
             {"items":[
@@ -59,16 +62,40 @@ class YandexMusicHomeClientTest {
             ]}
         """.trimIndent()
         val shelves = fixture.homeData().pagedData.loadAll()
-        val grid = shelves.filterIsInstance<Shelf.Lists.Items>().first()
-        assertEquals("browse-wave-suggestions", grid.id)
+        val grid = suggestedWaves(shelves)
+        val smartGrid = shelves.filterIsInstance<Shelf.Lists.Items>().single { it.id == "browse-smart" }
         assertEquals(Shelf.Lists.Type.Grid, grid.type)
+        assertEquals(Shelf.Lists.Type.Grid, smartGrid.type)
         assertEquals(listOf("Rock", "Folk"), grid.list.map { it.title })
+
+        fixture.layout = ShelfLayout.LINEAR
+        val linearShelves = fixture.homeData().pagedData.loadAll()
+        val linear = suggestedWaves(linearShelves)
+        val smartLinear = linearShelves.filterIsInstance<Shelf.Lists.Items>().single { it.id == "browse-smart" }
+        assertEquals(Shelf.Lists.Type.Linear, linear.type)
+        assertEquals(Shelf.Lists.Type.Linear, smartLinear.type)
+        assertEquals(grid.list, linear.list)
+        assertEquals(smartGrid.list, smartLinear.list)
         val radio = grid.list.first() as Radio
         assertEquals("A mixed station", radio.subtitle)
         assertEquals("https://images.example.com/rock/400x400", (radio.cover as NetworkRequestImageHolder).request.url)
         val cached = Json.decodeFromString<Radio>(Json.encodeToString(radio))
         assertEquals("First track", fixture.play(cached))
         assertEquals(listOf("First"), smartTitles(shelves))
+    }
+
+    @Test fun shelfSettingDefaultsToGridAndPreservesThePreviousSelection() = runBlocking {
+        val appearance = YandexMusicExtension().getSettingItems().filterIsInstance<SettingCategory>()
+            .single { it.key == "appearance" }
+        val setting = appearance.items.filterIsInstance<SettingList>().single { it.key == ShelfLayout.KEY }
+        assertEquals(listOf("grid", "linear"), setting.entryValues)
+        assertEquals("grid", setting.entryValues[requireNotNull(setting.defaultEntryIndex)])
+        assertEquals(ShelfLayout.GRID, ShelfLayout.read { null })
+        assertEquals(ShelfLayout.GRID, ShelfLayout.read { "unknown" })
+        val legacy = mapOf("waveSuggestionsLayout" to "linear")
+        assertEquals(ShelfLayout.LINEAR, ShelfLayout.read(legacy::get))
+        val newSelection = legacy + (ShelfLayout.KEY to "grid")
+        assertEquals(ShelfLayout.GRID, ShelfLayout.read(newSelection::get))
     }
 
     @Test fun wheelFailureDoesNotHideSmartPlaylists() = runBlocking {
@@ -187,7 +214,8 @@ class YandexMusicHomeClientTest {
             Response.Builder().request(request).protocol(Protocol.HTTP_1_1).code(status).message("Test")
                 .body(body.toResponseBody()).build()
         }.build())
-        private val client = YandexMusicHomeClient(api, session, Feed.Buttons.EMPTY, YandexMusicWaveScreen(api.rotor, session))
+        var layout = ShelfLayout.DEFAULT
+        private val client = YandexMusicHomeClient(api, session, Feed.Buttons.EMPTY, YandexMusicWaveScreen(api.rotor, session)) { layout }
 
         fun respond(status: Int, body: String) {
             response = status to body
@@ -206,6 +234,9 @@ class YandexMusicHomeClientTest {
     }
 
     private companion object {
+        fun suggestedWaves(shelves: List<Shelf>) = shelves.filterIsInstance<Shelf.Lists.Items>()
+            .single { it.id == "browse-wave-suggestions" }
+
         fun smartTitles(shelves: List<Shelf>): List<String> = shelves
             .filterIsInstance<Shelf.Lists.Items>().filter { it.id == "browse-smart" }
             .flatMap { shelf -> shelf.list.map { it.title } }

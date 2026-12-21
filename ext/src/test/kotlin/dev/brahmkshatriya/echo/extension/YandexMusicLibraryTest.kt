@@ -8,7 +8,7 @@ import dev.brahmkshatriya.echo.common.models.User
 import dev.brahmkshatriya.echo.extension.api.YandexMusicApi
 import dev.brahmkshatriya.echo.extension.clients.YandexMusicLibraryClient
 import dev.brahmkshatriya.echo.extension.clients.YandexMusicPlaylistClient
-import dev.brahmkshatriya.echo.extension.clients.YandexMusicSession
+import dev.brahmkshatriya.echo.extension.session.YandexMusicSession
 import kotlinx.coroutines.runBlocking
 import okhttp3.FormBody
 import okhttp3.OkHttpClient

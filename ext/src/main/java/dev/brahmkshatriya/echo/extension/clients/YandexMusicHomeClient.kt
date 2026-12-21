@@ -14,6 +14,10 @@ import dev.brahmkshatriya.echo.extension.mapping.homeTracks
 import dev.brahmkshatriya.echo.extension.mapping.obj
 import dev.brahmkshatriya.echo.extension.mapping.toSearchPlaylist
 import dev.brahmkshatriya.echo.extension.mapping.toWaveSuggestions
+import dev.brahmkshatriya.echo.extension.radio.WAVE
+import dev.brahmkshatriya.echo.extension.radio.YandexMusicWaveScreen
+import dev.brahmkshatriya.echo.extension.session.YandexMusicSession
+import dev.brahmkshatriya.echo.extension.ui.ShelfLayout
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -24,19 +28,22 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import java.io.IOException
 import java.util.Locale
+import kotlin.time.Duration.Companion.milliseconds
 
 internal class YandexMusicHomeClient(
     private val api: YandexMusicApi,
     private val session: YandexMusicSession,
     private val queueButtons: Feed.Buttons,
     private val wave: YandexMusicWaveScreen,
+    private val shelfLayout: () -> ShelfLayout = { ShelfLayout.DEFAULT },
 ) : HomeFeedClient {
+
     override suspend fun loadHomeFeed(): Feed<Shelf> = coroutineScope {
         // Resolve this before Echo receives a replacement PagingSource. During this suspend,
         // Echo can continue rendering its prior cached feed instead of an empty refresh page.
         val suggestions = async { loadWaveSuggestionsShelf() }
         val smartPlaylists = loadSmartPlaylistShelf()
-        val sections = listOfNotNull(suggestions.await()) + smartPlaylists
+        val sections = (smartPlaylists + listOfNotNull(suggestions.await())).map(shelfLayout()::applyTo)
         Feed(
             listOf(
                 Tab("for-you", text(TextKey.FOR_YOU)),
@@ -77,7 +84,7 @@ internal class YandexMusicHomeClient(
         val token = account.token ?: return null
         val locale = Locale.getDefault()
         val suggestions = try {
-            withTimeoutOrNull(3_000) { api.rotor.waveSuggestions(token, WAVE).toWaveSuggestions() }
+            withTimeoutOrNull(3_000.milliseconds) { api.rotor.waveSuggestions(token, WAVE).toWaveSuggestions() }
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: IOException) {
@@ -89,7 +96,6 @@ internal class YandexMusicHomeClient(
             languageCode() != languageCode(locale)) return null
         return Shelf.Lists.Items(
             "browse-wave-suggestions", text(TextKey.WAVE_SUGGESTIONS, locale = locale), suggestions,
-            type = Shelf.Lists.Type.Grid,
         )
     }
 

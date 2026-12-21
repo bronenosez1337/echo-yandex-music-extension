@@ -8,9 +8,10 @@ import dev.brahmkshatriya.echo.common.models.Track
 import dev.brahmkshatriya.echo.common.models.User
 import dev.brahmkshatriya.echo.extension.api.YandexMusicRadioApi
 import dev.brahmkshatriya.echo.extension.clients.YandexMusicRadioClient
-import dev.brahmkshatriya.echo.extension.clients.YandexMusicSession
-import dev.brahmkshatriya.echo.extension.clients.YandexMusicWaveScreen
-import dev.brahmkshatriya.echo.extension.clients.radioSeeds
+import dev.brahmkshatriya.echo.extension.session.YandexMusicSession
+import dev.brahmkshatriya.echo.extension.radio.YandexMusicWaveScreen
+import dev.brahmkshatriya.echo.extension.radio.radioSeeds
+import dev.brahmkshatriya.echo.extension.ui.ShelfLayout
 import dev.brahmkshatriya.echo.extension.i18n.MenuLocalization.text
 import dev.brahmkshatriya.echo.extension.i18n.TextKey
 import kotlinx.coroutines.runBlocking
@@ -45,7 +46,7 @@ class YandexMusicRadioTest {
                 else -> error("Unexpected request")
             }
         }
-        val wave = YandexMusicWaveScreen(api, session)
+        val wave = YandexMusicWaveScreen(api, session) { ShelfLayout.LINEAR }
         val playCard = wave.homeCard()
         val defaultWave = (playCard as Shelf.Item).media as Radio
         assertEquals(text(TextKey.MY_WAVE), defaultWave.title)
@@ -65,6 +66,7 @@ class YandexMusicRadioTest {
         val play = combined.first() as Shelf.Item
         assertEquals(listOf("user:onyourwave", "context:work", "settingLanguage:russian"), radioSeeds(play.media as Radio))
         val stations = combined.filterIsInstance<Shelf.Lists.Items>().single()
+        assertEquals(Shelf.Lists.Type.Linear, stations.type)
         assertEquals(listOf("genre:rock"), radioSeeds(stations.list.single() as Radio))
         val reset = combined.openWaveRow(text(TextKey.RESET_SETTINGS))
         assertEquals(listOf("user:onyourwave"), radioSeeds((reset.first() as Shelf.Item).media as Radio))

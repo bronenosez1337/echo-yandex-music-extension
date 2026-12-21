@@ -1,4 +1,4 @@
-package dev.brahmkshatriya.echo.extension.clients
+package dev.brahmkshatriya.echo.extension.library
 
 import dev.brahmkshatriya.echo.common.models.ImageHolder
 import dev.brahmkshatriya.echo.common.models.Playlist

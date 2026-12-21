@@ -4,7 +4,7 @@ import dev.brahmkshatriya.echo.common.models.Track
 import dev.brahmkshatriya.echo.common.models.User
 import dev.brahmkshatriya.echo.extension.api.YandexMusicApi
 import dev.brahmkshatriya.echo.extension.clients.YandexMusicLikeClient
-import dev.brahmkshatriya.echo.extension.clients.YandexMusicSession
+import dev.brahmkshatriya.echo.extension.session.YandexMusicSession
 import kotlinx.coroutines.runBlocking
 import okhttp3.OkHttpClient
 import okhttp3.Protocol

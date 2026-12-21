@@ -12,9 +12,6 @@ internal object YandexMusicOAuth {
             .addQueryParameter("state", state)
             .build().toString()
     }
-
-
-
     private object Config {
         const val CLIENT_ID = "23cabbbdc6cd418abb4b39c32c41195d"
     }

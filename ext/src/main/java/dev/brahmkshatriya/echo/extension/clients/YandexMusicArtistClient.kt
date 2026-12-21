@@ -18,6 +18,7 @@ import dev.brahmkshatriya.echo.extension.mapping.toSearchAlbum
 import dev.brahmkshatriya.echo.extension.mapping.toSearchArtist
 import dev.brahmkshatriya.echo.extension.mapping.toSearchTrack
 import dev.brahmkshatriya.echo.extension.mapping.toSearchClip
+import dev.brahmkshatriya.echo.extension.session.YandexMusicSession
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.coroutines.CancellationException

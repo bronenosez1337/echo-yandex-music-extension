@@ -3,7 +3,7 @@ package dev.brahmkshatriya.echo.extension
 import dev.brahmkshatriya.echo.common.models.ImageHolder.NetworkRequestImageHolder
 import dev.brahmkshatriya.echo.extension.api.YandexMusicApi
 import dev.brahmkshatriya.echo.extension.clients.YandexMusicLoginClient
-import dev.brahmkshatriya.echo.extension.clients.YandexMusicSession
+import dev.brahmkshatriya.echo.extension.session.YandexMusicSession
 import kotlinx.coroutines.runBlocking
 import okhttp3.OkHttpClient
 import okhttp3.Protocol

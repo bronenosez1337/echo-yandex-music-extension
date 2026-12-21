@@ -18,15 +18,15 @@ After sign-in, Echo shows your Yandex ID profile photo if you have one and your 
 
 ## FckCensor alternative audio
 
-Enable **FckCensor alternative audio** in the extension settings (off by default) to add a separate GitHub audio server for tracks listed in [FckCensorData](https://github.com/Hazzz895/FckCensorData). Track metadata and original Yandex Music servers are unchanged. Echo picks FckCensor in Highest quality mode when available; in other modes you can select it manually. The setting takes effect the next time a track is loaded and does not affect downloads. If GitHub returns an empty file or fails the pre-playback check, the extension falls back to an original Yandex Music stream. If playback fails after it starts, select an original server manually.
+Enable **FckCensor alternative audio** under **FckCensor** in the extension settings (off by default) to add a separate GitHub audio server for tracks listed in [FckCensorData](https://github.com/Hazzz895/FckCensorData). Track metadata and original Yandex Music servers are unchanged. Echo picks FckCensor in Highest quality mode when available; in other modes you can select it manually. The setting takes effect the next time a track is loaded and does not affect downloads. If GitHub returns an empty file or fails the pre-playback check, the extension falls back to an original Yandex Music stream. If playback fails after it starts, select an original server manually.
 
-The separate **Download via FckCensor** setting is off by default. When enabled, downloads use FckCensor if it has accessible audio for the track. If no alternative is listed or the availability check fails, the selected original Yandex Music stream is downloaded instead. This setting does not affect playback or add a server to the list. The extension does not switch sources mid-file if the transfer fails after the check.
+In the same category, the separate **Download via FckCensor** setting is off by default. When enabled, downloads use FckCensor if it has accessible audio for the track. If no alternative is listed or the availability check fails, the selected original Yandex Music stream is downloaded instead. This setting does not affect playback or add a server to the list. The extension does not switch sources mid-file if the transfer fails after the check.
 
 My Playlists also includes Liked Tracks. This is a local view of your current likes, not a new playlist in Yandex Music. When Yandex Music provides cover art, Echo loads it over the network; the playlist remains available without it. To download the entire list, choose Download from the playlist menu in Echo (requires echoDown).
 
 ## My Wave
 
-In the **For You** tab, tap **My Wave** to start the default station. Switch to the **Wave settings** tab on Home, where you can choose an activity, mood, language, and track variety, or open a recommended station. Check marks show the current selections, and you can reset them. Changes apply the next time you start My Wave without affecting the current queue. When you start My Wave again, the extension tries to begin with a track that has not played recently in that Wave. If all tracks in the first batch are familiar, it keeps the original order. During radio playback, the extension sends playback events to Yandex Music to improve recommendations. When available, **Suggested waves** on Home shows personalized stations with cover art. Tap one to start it. If personalized playlists are available, they appear below My Wave in the **Playlists for You** section.
+In the **For You** tab, tap **My Wave** to start the default station. Switch to the **Wave settings** tab on Home, where you can choose an activity, mood, language, and track variety, or open a recommended station. Check marks show the current selections, and you can reset them. Changes apply the next time you start My Wave without affecting the current queue. When you start My Wave again, the extension tries to begin with a track that has not played recently in that Wave. If all tracks in the first batch are familiar, it keeps the original order. During radio playback, the extension sends playback events to Yandex Music to improve recommendations. When available, **Suggested waves** on Home shows personalized stations with cover art. Tap one to start it. Under **Appearance → Shelf type** in the extension settings, choose a grid (the default) or a horizontal list. This applies to card sections on Home, in Wave settings, and when browsing Search. Refresh the page after changing the setting. If personalized playlists are available, they appear below My Wave in the **Playlists for You** section.
 
 ## Search
 
@@ -54,7 +54,7 @@ You only need to sign in to like tracks and view **Liked Tracks**; the extension
 
 Lyrics are available in the Echo player after you sign in, if Yandex Music provides them for the track and your account.
 
-If Yandex Music provides a video shot for a track, Echo can display it as a muted background without changing the audio stream.
+If Yandex Music provides a video shot for a track, Echo can display it as a muted background. To hide these videos, turn on **Disable video shots** under **Appearance** in the extension settings (off by default). The change takes effect the next time a track or its background is loaded; a background that is already playing may remain until you switch tracks. This setting does not affect audio or standalone music videos.
 
 ## Acknowledgments
 

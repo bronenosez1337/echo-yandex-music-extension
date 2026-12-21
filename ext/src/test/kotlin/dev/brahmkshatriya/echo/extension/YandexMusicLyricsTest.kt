@@ -5,7 +5,7 @@ import dev.brahmkshatriya.echo.common.models.Lyrics
 import dev.brahmkshatriya.echo.common.models.Track
 import dev.brahmkshatriya.echo.extension.api.YandexMusicApi
 import dev.brahmkshatriya.echo.extension.clients.YandexMusicLyricsClient
-import dev.brahmkshatriya.echo.extension.clients.YandexMusicSession
+import dev.brahmkshatriya.echo.extension.session.YandexMusicSession
 import dev.brahmkshatriya.echo.extension.mapping.parseSyncedLyrics
 import kotlinx.coroutines.runBlocking
 import okhttp3.OkHttpClient

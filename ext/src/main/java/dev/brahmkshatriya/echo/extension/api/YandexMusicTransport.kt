@@ -3,6 +3,7 @@ package dev.brahmkshatriya.echo.extension.api
 import dev.brahmkshatriya.echo.common.helpers.ContinuationCallback.Companion.await
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
+import okhttp3.CookieJar
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -34,9 +35,25 @@ internal class YandexMusicTransport(private val http: OkHttpClient) {
 
     private suspend fun <T> execute(
         request: Request, operation: String, logPath: String? = null, read: (Response) -> T,
-    ): T = http.newCall(request).await().use { response ->
+    ): T = http.withResponse(request) { response ->
         if (logPath != null) println("YandexMusicLibrary: ${request.method} $logPath HTTP ${response.code}")
         if (!response.isSuccessful) throw YandexMusicHttpFailure(response.code, operation)
         read(response)
     }
 }
+
+/** Clip player calls must not forward authorization on redirects or use session cookies. */
+internal class YandexMusicClipTransport(http: OkHttpClient) {
+    private val playerHttp = http.newBuilder()
+        .followRedirects(false).followSslRedirects(false)
+        .cookieJar(CookieJar.NO_COOKIES).build()
+
+    suspend fun fetch(request: Request): PlayerResponse = playerHttp.withResponse(request) { response ->
+        PlayerResponse(response.code, if (response.isSuccessful) response.body.string() else null)
+    }
+
+    class PlayerResponse(val status: Int, val body: String?)
+}
+
+private suspend fun <T> OkHttpClient.withResponse(request: Request, read: (Response) -> T): T =
+    newCall(request).await().use(read)

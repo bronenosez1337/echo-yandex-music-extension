@@ -10,6 +10,7 @@ import dev.brahmkshatriya.echo.extension.api.YandexMusicApi
 import dev.brahmkshatriya.echo.extension.api.YandexMusicApi.SavedKind
 import dev.brahmkshatriya.echo.extension.mapping.obj
 import dev.brahmkshatriya.echo.extension.mapping.text
+import dev.brahmkshatriya.echo.extension.session.YandexMusicSession
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 

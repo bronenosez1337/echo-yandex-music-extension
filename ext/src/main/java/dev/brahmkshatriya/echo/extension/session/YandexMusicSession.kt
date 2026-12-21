@@ -1,4 +1,4 @@
-package dev.brahmkshatriya.echo.extension.clients
+package dev.brahmkshatriya.echo.extension.session
 
 import dev.brahmkshatriya.echo.common.models.User
 import java.util.UUID

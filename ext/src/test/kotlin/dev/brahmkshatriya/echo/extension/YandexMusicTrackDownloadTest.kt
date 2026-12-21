@@ -4,11 +4,12 @@ import dev.brahmkshatriya.echo.common.models.Streamable
 import dev.brahmkshatriya.echo.common.models.Track
 import dev.brahmkshatriya.echo.common.models.User
 import dev.brahmkshatriya.echo.extension.api.YandexMusicApi
-import dev.brahmkshatriya.echo.extension.clients.YandexMusicSession
+import dev.brahmkshatriya.echo.extension.session.YandexMusicSession
 import dev.brahmkshatriya.echo.extension.clients.YandexMusicTrackClient
 import dev.brahmkshatriya.echo.extension.playback.FckCensor
 import dev.brahmkshatriya.echo.extension.playback.YandexMusicClipPlayback
 import dev.brahmkshatriya.echo.extension.playback.YandexMusicPlayback
+import dev.brahmkshatriya.echo.extension.playback.YandexMusicVideoShot
 import kotlinx.coroutines.runBlocking
 import okhttp3.OkHttpClient
 import okhttp3.Protocol
@@ -98,6 +99,26 @@ class YandexMusicTrackDownloadTest {
         probeFails = true
         assertOriginal(true)
         assertEquals(3, githubCalls.get())
+    }
+
+    @Test fun videoShotsFollowDisableSettingWithoutChangingAudio() = runBlocking {
+        val track = Track("42", "Fixture", extras = mapOf(YandexMusicVideoShot.EXTRA to "https://video.example/shot"))
+        val loaded = client.loadTrack(track, false)
+        val shot = loaded.backgrounds.single()
+        assertEquals(original.id, loaded.servers.single().id)
+        assertEquals("https://video.example/shot", (client.loadStreamableMedia(shot, false) as Streamable.Media.Background).request.url)
+
+        var disabled = true
+        client.videoShotsDisabled = { disabled }
+        val withoutShot = client.loadTrack(loaded, false)
+        assertTrue(withoutShot.backgrounds.isEmpty())
+        assertEquals(original.id, withoutShot.servers.single().id)
+        val cachedShotFailure = runCatching { client.loadStreamableMedia(shot, false) }.exceptionOrNull()
+        assertTrue(cachedShotFailure is IllegalStateException)
+
+        disabled = false
+        assertEquals(shot, client.loadTrack(withoutShot, false).backgrounds.single())
+        assertTrue(client.loadTrack(track, true).backgrounds.isEmpty())
     }
 
     private suspend fun assertOriginal(isDownload: Boolean) {

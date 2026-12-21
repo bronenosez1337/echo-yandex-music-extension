@@ -1,4 +1,4 @@
-package dev.brahmkshatriya.echo.extension.clients
+package dev.brahmkshatriya.echo.extension.radio
 
 import dev.brahmkshatriya.echo.extension.i18n.TextKey
 import dev.brahmkshatriya.echo.extension.i18n.MenuLocalization.text
@@ -15,6 +15,9 @@ import dev.brahmkshatriya.echo.extension.mapping.recommendedStations
 import dev.brahmkshatriya.echo.extension.mapping.stationSeed
 import dev.brahmkshatriya.echo.extension.mapping.text
 import dev.brahmkshatriya.echo.extension.mapping.wheelSeeds
+import dev.brahmkshatriya.echo.extension.session.YandexMusicSession
+import dev.brahmkshatriya.echo.extension.ui.ShelfLayout
+import dev.brahmkshatriya.echo.extension.ui.WaveArtwork
 import kotlinx.serialization.json.JsonObject
 
 internal const val WAVE = "user:onyourwave"
@@ -36,6 +39,7 @@ internal fun radioSeeds(radio: Radio): List<String> = when {
 internal class YandexMusicWaveScreen(
     private val api: YandexMusicRadioApi,
     private val session: YandexMusicSession,
+    private val shelfLayout: () -> ShelfLayout = { ShelfLayout.DEFAULT },
 ) {
     suspend fun settingsData(): Feed.Data<Shelf> =
         Screen().overview(emptyMap()).getPagedData(null).copy(background = WaveArtwork.settings)
@@ -70,7 +74,7 @@ internal class YandexMusicWaveScreen(
                     add(Shelf.Category("wave-reset", text(TextKey.RESET_SETTINGS), feed = overview(emptyMap())))
                 }
                 if (!recommended.isNullOrEmpty()) {
-                    add(Shelf.Lists.Items("wave-stations", text(TextKey.RECOMMENDED_STATIONS), recommended))
+                    add(shelfLayout().applyTo(Shelf.Lists.Items("wave-stations", text(TextKey.RECOMMENDED_STATIONS), recommended)))
                 } else {
                     val message = if (recommended == null) text(TextKey.STATIONS_LOAD_FAILED) else text(TextKey.NO_RECOMMENDATIONS)
                     add(Shelf.Category("wave-stations-unavailable", text(TextKey.RECOMMENDED_STATIONS), subtitle = message))

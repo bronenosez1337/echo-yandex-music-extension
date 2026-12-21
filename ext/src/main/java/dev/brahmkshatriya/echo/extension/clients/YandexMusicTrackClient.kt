@@ -14,6 +14,7 @@ import dev.brahmkshatriya.echo.extension.playback.YandexMusicClipPlayback
 import dev.brahmkshatriya.echo.extension.api.YandexMusicApi
 import dev.brahmkshatriya.echo.extension.mapping.obj
 import dev.brahmkshatriya.echo.extension.mapping.text
+import dev.brahmkshatriya.echo.extension.session.YandexMusicSession
 import kotlinx.serialization.json.JsonObject
 import kotlinx.coroutines.CancellationException
 
@@ -24,6 +25,8 @@ internal class YandexMusicTrackClient(
     private val api: YandexMusicApi,
     private val clips: YandexMusicClipPlayback,
 ) : TrackClient {
+    var videoShotsDisabled: () -> Boolean = { false }
+
     override suspend fun loadTrack(track: Track, isDownload: Boolean): Track {
         if (track.id.startsWith(YandexMusicClipPlayback.PREFIX)) {
             if (track.isPlayable is Track.Playable.No) return track
@@ -52,7 +55,7 @@ internal class YandexMusicTrackClient(
         }
         val streams = listOfNotNull(alternative?.takeIf { fckCensor.enabled() }) + originals
         check(streams.isNotEmpty()) { "No full-length streams available for this track" }
-        val background = if (isDownload) null else YandexMusicVideoShot.background(
+        val background = if (isDownload || videoShotsDisabled()) null else YandexMusicVideoShot.background(
             track.id, track.extras[YandexMusicVideoShot.EXTRA],
         )
         return track.copy(isPlayable = Track.Playable.Yes, streamables = streams + listOfNotNull(background),
@@ -68,7 +71,11 @@ internal class YandexMusicTrackClient(
                 "Missing Yandex video player identifier"
             }, session.playbackToken())
         }
-        if (streamable.type == Streamable.MediaType.Background) return YandexMusicVideoShot.resolve(streamable)
+        if (streamable.type == Streamable.MediaType.Background) {
+            // The host can still pass a background from a previously loaded track.
+            check(!isDownload && !videoShotsDisabled()) { "Yandex Music video shots are disabled" }
+            return YandexMusicVideoShot.resolve(streamable)
+        }
         val account = session.playbackAccount()
         val token = account.token!!
         if (isDownload) {

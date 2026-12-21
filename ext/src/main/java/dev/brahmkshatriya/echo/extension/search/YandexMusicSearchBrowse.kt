@@ -1,4 +1,4 @@
-package dev.brahmkshatriya.echo.extension.clients
+package dev.brahmkshatriya.echo.extension.search
 
 import dev.brahmkshatriya.echo.extension.i18n.TextKey
 import dev.brahmkshatriya.echo.extension.i18n.MenuLocalization.text
@@ -10,6 +10,8 @@ import dev.brahmkshatriya.echo.common.models.Shelf
 import dev.brahmkshatriya.echo.common.models.Tab
 import dev.brahmkshatriya.echo.extension.api.YandexMusicApi
 import dev.brahmkshatriya.echo.extension.mapping.*
+import dev.brahmkshatriya.echo.extension.session.YandexMusicSession
+import dev.brahmkshatriya.echo.extension.ui.ShelfLayout
 import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.JsonArray
@@ -22,6 +24,7 @@ internal class YandexMusicSearchBrowse(
     private val api: YandexMusicApi,
     private val session: YandexMusicSession,
     private val queueButtons: Feed.Buttons,
+    private val shelfLayout: () -> ShelfLayout,
 ) {
     private val signInTitle get() = text(TextKey.SIGN_IN)
     private val emptyCollectionsTitle get() = text(TextKey.NO_COLLECTIONS)
@@ -84,7 +87,7 @@ internal class YandexMusicSearchBrowse(
                 ids.mapNotNull { albums[it] }
             }
         }.orEmpty()
-        return buildList {
+        return buildList<Shelf> {
             val releasesFeed = newReleases()
             val releasesTitle = text(TextKey.NEW_RELEASES)
             add(if (releases.isEmpty()) Shelf.Category("browse-all-new-releases", releasesTitle, feed = releasesFeed)
@@ -119,7 +122,7 @@ internal class YandexMusicSearchBrowse(
                 }.distinctBy { it::class to it.id }
                 if (items.isNotEmpty()) add(Shelf.Lists.Items("browse-block:$index", title, items))
             }
-        }
+        }.map(shelfLayout()::applyTo)
     }
 
     private fun discoveryPage(load: suspend (String) -> List<Shelf>): Feed<Shelf> = Feed(emptyList()) {

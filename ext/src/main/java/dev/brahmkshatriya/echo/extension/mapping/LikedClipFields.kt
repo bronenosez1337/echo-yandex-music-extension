@@ -1,7 +1,5 @@
-package dev.brahmkshatriya.echo.extension.clients
+package dev.brahmkshatriya.echo.extension.mapping
 
-import dev.brahmkshatriya.echo.extension.mapping.obj
-import dev.brahmkshatriya.echo.extension.mapping.text
 import kotlinx.serialization.json.JsonObject
 
 internal fun JsonObject.likedClip(): JsonObject =

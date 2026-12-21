@@ -18,6 +18,7 @@ import okhttp3.Request
 import java.io.IOException
 import javax.crypto.Mac
 import javax.crypto.spec.SecretKeySpec
+import kotlin.time.Duration.Companion.milliseconds
 
 internal class YandexMusicApi(private val http: OkHttpClient) {
     private val transport = YandexMusicTransport(http)
@@ -90,7 +91,7 @@ internal class YandexMusicApi(private val http: OkHttpClient) {
     suspend fun playlist(token: String, uid: String, kind: String) =
         getObject(token, endpoint("users", uid, "playlists", kind).build(), "playlist", "playlist")
 
-    suspend fun likedTracksCoverUri(token: String, uid: String): String? = withTimeoutOrNull(2_000) {
+    suspend fun likedTracksCoverUri(token: String, uid: String): String? = withTimeoutOrNull(2_000.milliseconds) {
         // The stock client's collection identifies the favorites playlist by kind 3.
         val url = endpoint("users", uid, "playlists", "3")
             .addQueryParameter("rich-tracks", "false").build()

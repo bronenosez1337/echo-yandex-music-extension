@@ -18,6 +18,9 @@ import dev.brahmkshatriya.echo.extension.mapping.toSearchAlbum
 import dev.brahmkshatriya.echo.extension.mapping.toSearchArtist
 import dev.brahmkshatriya.echo.extension.mapping.toSearchPlaylist
 import dev.brahmkshatriya.echo.extension.mapping.toSearchTrack
+import dev.brahmkshatriya.echo.extension.search.YandexMusicSearchBrowse
+import dev.brahmkshatriya.echo.extension.session.YandexMusicSession
+import dev.brahmkshatriya.echo.extension.ui.ShelfLayout
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 
@@ -25,8 +28,9 @@ internal class YandexMusicSearchClient(
     private val api: YandexMusicApi,
     private val session: YandexMusicSession,
     private val queueButtons: Feed.Buttons,
+    shelfLayout: () -> ShelfLayout = { ShelfLayout.DEFAULT },
 ) : QuickSearchClient {
-    private val browse = YandexMusicSearchBrowse(api, session, queueButtons)
+    private val browse = YandexMusicSearchBrowse(api, session, queueButtons, shelfLayout)
 
     override suspend fun quickSearch(query: String): List<QuickSearchItem> {
         val part = query.trim()

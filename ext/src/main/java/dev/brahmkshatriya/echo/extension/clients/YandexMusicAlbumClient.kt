@@ -10,6 +10,7 @@ import dev.brahmkshatriya.echo.common.models.Track
 import dev.brahmkshatriya.echo.extension.api.YandexMusicApi
 import dev.brahmkshatriya.echo.extension.mapping.toSearchAlbum
 import dev.brahmkshatriya.echo.extension.mapping.toSearchTrack
+import dev.brahmkshatriya.echo.extension.session.YandexMusicSession
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 

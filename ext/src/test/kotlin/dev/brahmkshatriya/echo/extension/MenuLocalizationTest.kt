@@ -8,8 +8,8 @@ import dev.brahmkshatriya.echo.extension.api.YandexMusicRequests
 import dev.brahmkshatriya.echo.extension.clients.YandexMusicHomeClient
 import dev.brahmkshatriya.echo.extension.clients.YandexMusicLibraryClient
 import dev.brahmkshatriya.echo.extension.clients.YandexMusicSearchClient
-import dev.brahmkshatriya.echo.extension.clients.YandexMusicSession
-import dev.brahmkshatriya.echo.extension.clients.YandexMusicWaveScreen
+import dev.brahmkshatriya.echo.extension.session.YandexMusicSession
+import dev.brahmkshatriya.echo.extension.radio.YandexMusicWaveScreen
 import dev.brahmkshatriya.echo.extension.i18n.MenuLocalization.text
 import dev.brahmkshatriya.echo.extension.i18n.TextKey
 import kotlinx.coroutines.runBlocking
@@ -138,7 +138,7 @@ class MenuLocalizationTest {
         assertEquals(listOf(waveTitle, waveTitle), first.data.take(2).map { it.title })
         val settingsTab = feed.tabs.single { it.id == "wave-settings" }
         assertEquals(text(TextKey.WAVE_SETTINGS), settingsTab.title)
-        val (waves, smart) = first.data.drop(2).map { it as Shelf.Lists.Items }
+        val (smart, waves) = first.data.drop(2).map { it as Shelf.Lists.Items }
         assertEquals("browse-wave-suggestions", waves.id)
         assertEquals(text(TextKey.WAVE_SUGGESTIONS), waves.title)
         assertEquals("Radio", waves.list.single().title)

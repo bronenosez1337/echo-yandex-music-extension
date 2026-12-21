@@ -3,10 +3,16 @@ package dev.brahmkshatriya.echo.extension
 import dev.brahmkshatriya.echo.extension.api.YandexMusicClipApi
 import dev.brahmkshatriya.echo.common.models.Track
 import dev.brahmkshatriya.echo.extension.mapping.toSearchClip
+import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
+import okhttp3.OkHttpClient
+import okhttp3.Protocol
+import okhttp3.Response
+import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.Assert.*
 import org.junit.Test
+import java.io.IOException
 
 class YandexMusicClipTest {
     @Test fun streamShapeShowsNestedOptionsWithoutValuesOrUnknownKeys() {
@@ -78,6 +84,31 @@ class YandexMusicClipTest {
             {"content":{"previewUrl":"https://video.example/preview.mp4"}}
         """).jsonObject).isEmpty())
     }
+
+    @Test fun loadsClipSourcesViaTransport() = runBlocking {
+        val sources = clipApi(200, playerBody).streams("12345", "test-token")
+        assertEquals("hls", sources.single().format)
+    }
+
+    @Test fun skipsPlayerPayloadOnHttpFailure() = runBlocking {
+        val sources = clipApi(403, playerBody).streams("12345", "test-token")
+        assertTrue(sources.isEmpty())
+    }
+
+    @Test fun handlesMalformedPlayerPayloadAndNetworkFailure() = runBlocking {
+        val offline = OkHttpClient.Builder().addInterceptor { throw IOException("fixture") }.build()
+        assertTrue(clipApi(200, "{").streams("12345", "test-token").isEmpty())
+        assertTrue(YandexMusicClipApi(offline).streams("12345", "test-token").isEmpty())
+    }
+
+    private val playerBody = """{"content":{"content_url":"https://video.example/full.m3u8"}}"""
+
+    private fun clipApi(status: Int, body: String) = YandexMusicClipApi(
+        OkHttpClient.Builder().addInterceptor { chain ->
+            Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1)
+                .code(status).message("fixture").body(body.toResponseBody()).build()
+        }.build(),
+    )
 
     @Test fun skipsRowsWithoutClipIdentity() {
         assertNull(Json.parseToJsonElement("""{"id":42,"title":"Audio track"}""").jsonObject.toSearchClip())

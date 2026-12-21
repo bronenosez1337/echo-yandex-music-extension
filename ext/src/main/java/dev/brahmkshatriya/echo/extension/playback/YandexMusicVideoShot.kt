@@ -8,6 +8,7 @@ import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 
 internal object YandexMusicVideoShot {
     const val EXTRA = "yandexBackgroundVideo"
+    const val DISABLE_KEY = "disableVideoShots"
 
     fun url(value: String?): String? = value?.trim()?.takeIf { it.isNotEmpty() }
         ?.let { if ("://" in it) it else "https://${it.removePrefix("//")}" }

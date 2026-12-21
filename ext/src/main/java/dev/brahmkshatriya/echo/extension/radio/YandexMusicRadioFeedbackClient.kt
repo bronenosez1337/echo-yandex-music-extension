@@ -1,9 +1,10 @@
-package dev.brahmkshatriya.echo.extension.clients
+package dev.brahmkshatriya.echo.extension.radio
 
 import dev.brahmkshatriya.echo.common.models.Radio
 import dev.brahmkshatriya.echo.common.models.TrackDetails
 import dev.brahmkshatriya.echo.extension.api.YandexMusicHttpFailure
 import dev.brahmkshatriya.echo.extension.api.YandexMusicRadioApi
+import dev.brahmkshatriya.echo.extension.session.YandexMusicSession
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
@@ -15,6 +16,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import java.util.TimeZone
+import kotlin.time.Duration.Companion.milliseconds
 
 internal const val ROTOR_PLAYBACK_REF = "yandex.radio.playback"
 
@@ -139,7 +141,7 @@ internal class YandexMusicRadioFeedbackClient(
         }.format(Date())
         // Optional feedback must not surface a playback error or tie up tracker callbacks.
         val outcome = try {
-            when (withTimeoutOrNull(2_000) {
+            when (withTimeoutOrNull(2_000.milliseconds) {
                 api.feedback(token, key.ref.sessionId, key.ref.batchId, type, timestamp,
                     key.trackId.takeUnless { type == "radioStarted" }, playedSeconds)
             }) {

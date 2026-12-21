@@ -7,8 +7,9 @@ import dev.brahmkshatriya.echo.common.models.User
 import dev.brahmkshatriya.echo.extension.api.YandexMusicApi
 import dev.brahmkshatriya.echo.extension.clients.YandexMusicSearchClient
 import dev.brahmkshatriya.echo.extension.clients.YandexMusicArtistClient
-import dev.brahmkshatriya.echo.extension.clients.YandexMusicSession
+import dev.brahmkshatriya.echo.extension.session.YandexMusicSession
 import dev.brahmkshatriya.echo.extension.i18n.MenuLocalization
+import dev.brahmkshatriya.echo.extension.ui.ShelfLayout
 import kotlinx.coroutines.runBlocking
 import okhttp3.OkHttpClient
 import okhttp3.Protocol
@@ -18,6 +19,34 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class YandexMusicSearchBrowseTest {
+    @Test fun shelfLayoutAppliesToBrowseCategoriesWithoutRemovingTheirLinks() = runBlocking {
+        val api = YandexMusicApi(OkHttpClient.Builder().addInterceptor { chain ->
+            val request = chain.request()
+            val body = if (request.url.encodedPath == "/genres") {
+                """{"result":[{"id":"rock","title":"Rock"}]}"""
+            } else """{"result":{}}"""
+            Response.Builder().request(request).protocol(Protocol.HTTP_1_1).code(200).message("OK")
+                .body(body.toResponseBody()).build()
+        }.build())
+        val session = YandexMusicSession().apply {
+            user = User("1", "Test", extras = mapOf(YandexMusicSession.TOKEN to "test"))
+        }
+        var layout = ShelfLayout.GRID
+        val client = YandexMusicSearchClient(api, session, Feed.Buttons.EMPTY) { layout }
+        suspend fun genres() = client.loadSearchFeed("").let { feed ->
+            feed.getPagedData(feed.tabs.first()).pagedData.loadAll()
+                .filterIsInstance<Shelf.Lists.Categories>().single { it.id == "browse-genres" }
+        }
+
+        val grid = genres()
+        assertEquals(Shelf.Lists.Type.Grid, grid.type)
+        layout = ShelfLayout.LINEAR
+        val linear = genres()
+        assertEquals(Shelf.Lists.Type.Linear, linear.type)
+        assertEquals(grid.list.map { it.id }, linear.list.map { it.id })
+        assertNotNull(linear.more)
+        assertNotNull(linear.list.single().feed)
+    }
 
     @Test fun artistFeedAddsPlayableClipsBelowAlbums() = runBlocking {
         val paths = mutableListOf<String>()

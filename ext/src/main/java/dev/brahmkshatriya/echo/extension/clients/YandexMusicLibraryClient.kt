@@ -9,7 +9,10 @@ import dev.brahmkshatriya.echo.common.models.Shelf
 import dev.brahmkshatriya.echo.common.models.Tab
 import dev.brahmkshatriya.echo.common.models.Track
 import dev.brahmkshatriya.echo.extension.api.YandexMusicApi
+import dev.brahmkshatriya.echo.extension.library.LikedTracksPlaylist
 import dev.brahmkshatriya.echo.extension.mapping.image
+import dev.brahmkshatriya.echo.extension.mapping.likedClip
+import dev.brahmkshatriya.echo.extension.mapping.likedClipId
 import dev.brahmkshatriya.echo.extension.mapping.obj
 import dev.brahmkshatriya.echo.extension.mapping.text
 import dev.brahmkshatriya.echo.extension.mapping.toSearchClip
@@ -17,6 +20,7 @@ import dev.brahmkshatriya.echo.extension.mapping.toSearchAlbum
 import dev.brahmkshatriya.echo.extension.mapping.toSearchArtist
 import dev.brahmkshatriya.echo.extension.mapping.toSearchPlaylist
 import dev.brahmkshatriya.echo.extension.mapping.toSearchTrack
+import dev.brahmkshatriya.echo.extension.session.YandexMusicSession
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.JsonArray

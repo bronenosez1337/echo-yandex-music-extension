@@ -1,8 +1,8 @@
 package dev.brahmkshatriya.echo.extension.api
 
-import dev.brahmkshatriya.echo.common.helpers.ContinuationCallback.Companion.await
 import dev.brahmkshatriya.echo.extension.mapping.obj
 import dev.brahmkshatriya.echo.extension.mapping.text
+import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -16,9 +16,7 @@ import okhttp3.Request
 import java.io.IOException
 
 internal class YandexMusicClipApi(http: OkHttpClient) {
-    private val playerHttp = http.newBuilder()
-        .followRedirects(false).followSslRedirects(false)
-        .cookieJar(okhttp3.CookieJar.NO_COOKIES).build()
+    private val transport = YandexMusicClipTransport(http)
 
     suspend fun streams(playerId: String, token: String): List<ClipStream> =
         fetch(playerRequest(playerId, token), "player")
@@ -26,19 +24,18 @@ internal class YandexMusicClipApi(http: OkHttpClient) {
     class ClipStream(val url: String, val format: String)
 
     private suspend fun fetch(request: Request, route: String): List<ClipStream> = try {
-        playerHttp.newCall(request).await().use { response ->
-            val json = if (!response.isSuccessful) null else try {
-                Json.parseToJsonElement(response.body.string()) as? JsonObject
-            } catch (_: kotlinx.serialization.SerializationException) {
-                null
-            }
-            val items = sources(json)
-            if (CLIP_DIAGNOSTICS_ENABLED) {
-                println("YandexMusicClip: route=$route HTTP=${response.code} sources=${items.size} ${diagnostics(json)}")
-                println("YandexMusicClip: streamShape=${streamShape(json)}")
-            }
-            items
+        val response = transport.fetch(request)
+        val json = try {
+            response.body?.let { Json.parseToJsonElement(it) as? JsonObject }
+        } catch (_: SerializationException) {
+            null
         }
+        val items = sources(json)
+        if (CLIP_DIAGNOSTICS_ENABLED) {
+            println("YandexMusicClip: route=$route HTTP=${response.status} sources=${items.size} ${diagnostics(json)}")
+            println("YandexMusicClip: streamShape=${streamShape(json)}")
+        }
+        items
     } catch (_: IOException) {
         if (CLIP_DIAGNOSTICS_ENABLED) println("YandexMusicClip: route=$route network_error sources=0")
         emptyList()
