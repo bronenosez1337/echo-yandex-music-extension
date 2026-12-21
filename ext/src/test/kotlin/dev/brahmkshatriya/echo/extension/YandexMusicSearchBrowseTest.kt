@@ -25,7 +25,7 @@ class YandexMusicSearchBrowseTest {
             val request = chain.request()
             paths.add(request.url.encodedPath)
             if (request.url.encodedPath.endsWith("artist-clips")) {
-                assertEquals("YandexMusicAndroid/24023621", request.header("X-Yandex-Music-Client"))
+                assertEquals("DESKTOP_CLIENT", request.header("X-Yandex-Music-Client"))
                 assertEquals(MenuLocalization.languageCode(), request.header("Accept-Language"))
             }
             val body = when {

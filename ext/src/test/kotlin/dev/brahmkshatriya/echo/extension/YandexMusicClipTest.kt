@@ -46,7 +46,7 @@ class YandexMusicClipTest {
         assertNotNull(request.url.queryParameter("vpuid"))
         assertEquals("OAuth test-token", request.header("Authorization"))
         assertEquals(
-            "ru.yandex.music/2026.12.1 #176gpr (Linux;Android 17) AndroidXMedia3/1.6.1",
+            "Yandex-Music-API",
             request.header("User-Agent"),
         )
         assertNull(request.header("Cookie"))

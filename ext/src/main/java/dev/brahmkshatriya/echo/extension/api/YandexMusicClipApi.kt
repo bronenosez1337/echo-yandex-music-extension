@@ -57,10 +57,7 @@ internal class YandexMusicClipApi(http: OkHttpClient) {
                 .addQueryParameter("from", "ya-music")
                 .addQueryParameter("vpuid", java.util.UUID.randomUUID().toString())
                 .build()
-            // Match the stock client on my OnePlus used for this playback experiment.
-            return YandexMusicRequests.request(token, url)
-                .header("User-Agent", "ru.yandex.music/2026.12.1 #176gpr (Linux;Android 17) AndroidXMedia3/1.6.1")
-                .build()
+            return YandexMusicRequests.request(token, url).build()
         }
 
         private fun content(response: JsonObject?): JsonObject? =

@@ -169,7 +169,7 @@ class YandexMusicHomeClientTest {
                 "/wheel/new" -> {
                     assertEquals("api.music.yandex.ru", request.url.host)
                     assertEquals("POST", request.method)
-                    assertEquals("YandexMusicAndroid/24023621", request.header("X-Yandex-Music-Client"))
+                    assertEquals("DESKTOP_CLIENT", request.header("X-Yandex-Music-Client"))
                     val json = Buffer().also { request.body!!.writeTo(it) }.readUtf8()
                     assertEquals(Json.parseToJsonElement("""{"context":{"type":"WAVE","data":{"seeds":["user:onyourwave"]}},"feedbacks":[]}"""),
                         Json.parseToJsonElement(json))

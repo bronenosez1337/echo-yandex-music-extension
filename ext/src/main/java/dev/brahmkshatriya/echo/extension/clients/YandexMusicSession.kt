@@ -50,6 +50,7 @@ internal class YandexMusicSession {
         return (account.user?.id ?: error(errorMessage)) to account.requireToken(errorMessage)
     }
 
+    fun playbackAccount(): AccountSnapshot = snapshot.also { it.requireToken() }
     fun playbackToken(): String = snapshot.requireToken()
 
     companion object {

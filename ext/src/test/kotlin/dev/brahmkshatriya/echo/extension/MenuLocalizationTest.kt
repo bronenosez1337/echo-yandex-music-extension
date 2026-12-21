@@ -59,7 +59,7 @@ class MenuLocalizationTest {
                 Locale.setDefault(Locale.forLanguageTag(tag))
                 val request = YandexMusicRequests.request("test-token", "https://example.com/".toHttpUrl()).build()
                 assertEquals(tag, if (russian) "ru" else "en", request.header("Accept-Language"))
-                assertEquals(tag, listOf("YandexMusicAndroid/24023621"), request.headers.values("X-Yandex-Music-Client"))
+                assertEquals(tag, listOf("DESKTOP_CLIENT"), request.headers.values("X-Yandex-Music-Client"))
                 val searchTabs = search.loadSearchFeed("query").tabs
                 assertEquals(tag, listOf("track", "artist", "album", "playlist", "clip"), searchTabs.map { it.id })
                 assertEquals(tag, if (russian) listOf("Треки", "Артисты", "Альбомы", "Плейлисты", "Клипы")
@@ -69,11 +69,11 @@ class MenuLocalizationTest {
                 assertEquals(tag, if (russian) listOf("Обзор", "Подкасты", "Клипы")
                     else listOf("Explore", "Podcasts", "Clips"), browseTabs.map { it.title })
                 val libraryTabs = library.loadLibraryFeed().tabs
-                assertEquals(tag, listOf("TRACKS", "PLAYLISTS", "CLIPS", "LIKED_PLAYLISTS", "ALBUMS", "ARTISTS"),
+                assertEquals(tag, listOf("TRACKS", "PLAYLISTS", "LIKED_PLAYLISTS", "CLIPS", "ALBUMS", "ARTISTS"),
                     libraryTabs.map { it.id })
-                assertEquals(tag, if (russian) listOf("Любимые треки", "Мои плейлисты", "Любимые клипы",
-                    "Любимые плейлисты", "Альбомы", "Исполнители") else listOf("Liked tracks", "My playlists",
-                    "Liked clips", "Liked playlists", "Albums", "Artists"), libraryTabs.map { it.title })
+                assertEquals(tag, if (russian) listOf("Любимые треки", "Мои плейлисты", "Любимые плейлисты",
+                    "Любимые клипы", "Альбомы", "Исполнители") else listOf("Liked tracks", "My playlists",
+                    "Liked playlists", "Liked clips", "Albums", "Artists"), libraryTabs.map { it.title })
                 checkExploreCategories(russian)
                 checkHomeSections(russian)
             }

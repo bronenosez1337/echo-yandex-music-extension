@@ -41,8 +41,9 @@ internal class YandexMusicTrackClient(
             Streamable.server(FckCensor.PREFIX + track.id, Int.MAX_VALUE, text(TextKey.FCK_CENSOR_SOURCE),
                 mapOf("trackId" to track.id))
         } else null
+        val account = session.playbackAccount()
         val originals = try {
-            playback.qualities(session.playbackToken(), track.id)
+            playback.qualities(account.token!!, track.id, account.user?.id)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -68,13 +69,15 @@ internal class YandexMusicTrackClient(
             }, session.playbackToken())
         }
         if (streamable.type == Streamable.MediaType.Background) return YandexMusicVideoShot.resolve(streamable)
+        val account = session.playbackAccount()
+        val token = account.token!!
         if (isDownload) {
             streamable.extras["trackId"]?.let { trackId ->
                 optionalAudio { fckCensor.downloadMedia(trackId, streamable.id) }?.let { return it }
             }
         }
         if (!streamable.id.startsWith(FckCensor.PREFIX)) {
-            return playback.resolve(session.playbackToken(), streamable)
+            return playback.resolve(token, streamable, account.user?.id)
         }
         val trackId = streamable.id.removePrefix(FckCensor.PREFIX)
         val alternative = if (!isDownload) optionalAudio {
@@ -83,10 +86,9 @@ internal class YandexMusicTrackClient(
             }
         } else null
         if (alternative != null) return alternative
-        val token = session.playbackToken()
-        val original = playback.qualities(token, trackId).maxByOrNull { it.quality }
+        val original = playback.qualities(token, trackId, account.user?.id).maxByOrNull { it.quality }
             ?: error("No original Yandex Music stream available for this track")
-        return playback.resolve(token, original)
+        return playback.resolve(token, original, account.user?.id)
     }
 
     private suspend fun <T> optionalAudio(block: suspend () -> T): T? = try {
