@@ -36,7 +36,11 @@ class YandexMusicRadioFeedbackTest {
                     val fields = listOf(body["batchId"], event["type"], event["trackId"], event["totalPlayedSeconds"])
                     reports += fields.joinToString(":") { it?.jsonPrimitive?.content.orEmpty() }
                     // Even a rejected feedback request must not stop the next event.
-                    if (event["type"]?.jsonPrimitive?.content == "skip") 500 to "false" else 200 to "true"
+                    when (event["type"]?.jsonPrimitive?.content) {
+                        "radioStarted" -> 200 to "{}"
+                        "skip" -> 500 to "false"
+                        else -> 200 to "true"
+                    }
                 }
                 else -> 404 to "false"
             }
@@ -53,16 +57,16 @@ class YandexMusicRadioFeedbackTest {
         val resumed = client.radio(firstPage.data.single(), radio)
         val secondPage = client.loadTracks(resumed).pagedDataOfFirst().loadPage(null)
         val first = TrackDetails("test", firstPage.data.single(), radio, 0, 30_000)
-        val second = TrackDetails("test", secondPage.data.single(), radio, 0, 10_000)
+        val second = TrackDetails("test", secondPage.data.first(), radio, 0, 10_000)
         var now = 0L
         val tracker = YandexMusicRadioFeedbackClient(api, session) { now }
         tracker.onPlayingStateChanged(first.copy(context = null), true)
         tracker.onTrackChanged(first)
         tracker.onPlayingStateChanged(first, false)
-        assertEquals(emptySet<String>(), session.recentWaveTracks(session.accountEpoch, listOf(radio.id)))
+        assertEquals(emptyList<String>(), session.playedRadioTracks(session.accountEpoch, listOf(radio.id)))
         assertEquals(emptyList<String>(), reports)
         tracker.onPlayingStateChanged(first, true)
-        assertEquals(setOf("1"), session.recentWaveTracks(session.accountEpoch, listOf(radio.id)))
+        assertEquals(listOf("1"), session.playedRadioTracks(session.accountEpoch, listOf(radio.id)))
         now = 2_000
         tracker.onPlayingStateChanged(first.copy(currentPosition = 2_000), false)
         now = 7_000

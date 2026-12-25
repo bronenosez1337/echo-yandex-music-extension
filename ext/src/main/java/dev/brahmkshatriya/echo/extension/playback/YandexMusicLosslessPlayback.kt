@@ -1,5 +1,6 @@
 package dev.brahmkshatriya.echo.extension.playback
 
+import dev.brahmkshatriya.echo.extension.api.EXTENSION_DIAGNOSTICS_ENABLED
 import dev.brahmkshatriya.echo.common.helpers.ContinuationCallback.Companion.await
 import dev.brahmkshatriya.echo.common.models.Streamable
 import dev.brahmkshatriya.echo.extension.api.YandexMusicHttpFailure
@@ -84,7 +85,7 @@ internal class YandexMusicLosslessPlayback(
     }
 
     private fun unavailable(reason: String): Nothing? {
-        java.util.logging.Logger.getLogger("YandexMusicPlayback").info("FLAC unavailable: $reason")
+        if (EXTENSION_DIAGNOSTICS_ENABLED) java.util.logging.Logger.getLogger("YandexMusicPlayback").info("FLAC unavailable: $reason")
         return null
     }
 

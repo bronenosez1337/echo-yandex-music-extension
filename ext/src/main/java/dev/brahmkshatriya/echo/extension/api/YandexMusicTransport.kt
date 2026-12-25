@@ -26,17 +26,17 @@ internal class YandexMusicTransport(private val http: OkHttpClient) {
     suspend fun json(request: Request, operation: String): JsonElement =
         execute(request, operation) { decodeYandexJson(it.body.string()) }
 
-    suspend fun result(request: Request, operation: String, logPath: String? = null): JsonElement? =
-        execute(request, operation, logPath) { (decodeYandexJson(it.body.string()) as? JsonObject)?.get("result") }
+    suspend fun result(request: Request, operation: String, logPath: String? = null, logTag: String = "YandexMusicLibrary"): JsonElement? =
+        execute(request, operation, logPath, logTag) { (decodeYandexJson(it.body.string()) as? JsonObject)?.get("result") }
 
     suspend fun requireSuccess(request: Request, operation: String) {
         execute(request, operation) { }
     }
 
     private suspend fun <T> execute(
-        request: Request, operation: String, logPath: String? = null, read: (Response) -> T,
+        request: Request, operation: String, logPath: String? = null, logTag: String = "YandexMusicLibrary", read: (Response) -> T,
     ): T = http.withResponse(request) { response ->
-        if (logPath != null) println("YandexMusicLibrary: ${request.method} $logPath HTTP ${response.code}")
+        if (EXTENSION_DIAGNOSTICS_ENABLED && logPath != null) println("$logTag: ${request.method} $logPath HTTP ${response.code}")
         if (!response.isSuccessful) throw YandexMusicHttpFailure(response.code, operation)
         read(response)
     }

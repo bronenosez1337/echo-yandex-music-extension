@@ -1,5 +1,6 @@
 package dev.brahmkshatriya.echo.extension.radio
 
+import dev.brahmkshatriya.echo.extension.api.EXTENSION_DIAGNOSTICS_ENABLED
 import dev.brahmkshatriya.echo.common.models.Radio
 import dev.brahmkshatriya.echo.common.models.TrackDetails
 import dev.brahmkshatriya.echo.extension.api.YandexMusicHttpFailure
@@ -67,8 +68,8 @@ internal class YandexMusicRadioFeedbackClient(
                     endPlayback(current, now, switchedTrack = false)
                 }
             } else if (isPlaying) {
-                (details.context as? Radio)?.takeIf { it.id == WAVE }?.let {
-                    session.rememberWaveTrack(key.ref.accountEpoch, radioSeeds(it), key.trackId)
+                (details.context as? Radio)?.let {
+                    session.rememberRadioTrack(key.ref.accountEpoch, radioSeeds(it), key.trackId)
                 }
                 active = Playback(key, details.currentPosition.coerceAtLeast(0), duration, now)
                 if (key.ref.sessionId !in reportedSessions && send(key, "radioStarted")) {
@@ -158,7 +159,7 @@ internal class YandexMusicRadioFeedbackClient(
         } catch (_: IllegalStateException) {
             "request failed"
         }
-        println("YandexRotor: POST /rotor/session/{sessionId}/feedback $type: $outcome")
+        if (EXTENSION_DIAGNOSTICS_ENABLED) println("YandexRotor: POST /rotor/session/{sessionId}/feedback $type: $outcome")
         return outcome == "accepted"
     }
 

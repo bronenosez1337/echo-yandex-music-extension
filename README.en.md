@@ -3,7 +3,7 @@
 
 [Русский](README.md) · **English**
 
-An unofficial extension for [Echo](https://github.com/brahmkshatriya/echo) and Gladix: music, My Wave, recommendations, and your Yandex Music library.
+An unofficial extension for [Echo](https://github.com/brahmkshatriya/echo) and [Gladix](https://github.com/rschwertley/gladix): music, My Wave, recommendations, and your Yandex Music library.
 
 ## Install and sign in
 
@@ -14,7 +14,7 @@ You can update the extension directly from the app.
 
 ## Where to find things
 
-- **Home:** start **My Wave** or pick a station under **Suggested waves**. Use **Wave settings** to choose a mood, activity, language, and track variety. You can also start a Wave from the menu of a track, album, artist, or playlist.
+- **Home:** start **My Wave** or pick a station under **Suggested waves**. Use **Wave settings** to choose a mood, activity, language, and track variety. You can also start a Wave from the menu of a track, album, artist, or playlist. If a Wave session expires, the extension tries to continue it automatically. Tracks may repeat.
 - **Search:** before searching, browse picks in **Explore** or open **Podcasts** or **Music Videos**.
 - **Library:** likes, saved albums and playlists, and followed artists sync with Yandex Music. To download all liked tracks, open **My Playlists → Liked Tracks** and choose **Download** from the playlist menu (requires echoDown).
 

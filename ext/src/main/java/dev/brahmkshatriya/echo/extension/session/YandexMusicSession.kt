@@ -4,22 +4,22 @@ import dev.brahmkshatriya.echo.common.models.User
 import java.util.UUID
 
 internal class YandexMusicSession {
-    private val waveHistory = linkedSetOf<PlayedWaveTrack>()
+    private val radioHistory = linkedSetOf<PlayedRadioTrack>()
 
     @Synchronized
-    fun rememberWaveTrack(epoch: String, seeds: List<String>, trackId: String) {
+    fun rememberRadioTrack(epoch: String, seeds: List<String>, trackId: String) {
         if (epoch != accountEpoch) return
-        val entry = PlayedWaveTrack(epoch, seeds, trackId.substringBefore(':'))
-        waveHistory.remove(entry)
-        waveHistory.add(entry)
-        if (waveHistory.size > 20) waveHistory.remove(waveHistory.first())
+        val entry = PlayedRadioTrack(epoch, seeds, trackId.substringBefore(':'))
+        radioHistory.remove(entry)
+        radioHistory.add(entry)
+        if (radioHistory.size > 20) radioHistory.remove(radioHistory.first())
     }
 
     @Synchronized
-    fun recentWaveTracks(epoch: String, seeds: List<String>): Set<String> = waveHistory
-        .filter { it.epoch == epoch && it.seeds == seeds }.mapTo(mutableSetOf()) { it.id }
+    fun playedRadioTracks(epoch: String, seeds: List<String>): List<String> = radioHistory
+        .filter { it.epoch == epoch && it.seeds == seeds }.map { it.id }
 
-    private data class PlayedWaveTrack(val epoch: String, val seeds: List<String>, val id: String)
+    private data class PlayedRadioTrack(val epoch: String, val seeds: List<String>, val id: String)
 
     class AccountSnapshot(val user: User?, val epoch: String) {
         val token: String? = user?.extras?.get(TOKEN)?.takeIf { it.isNotBlank() }
@@ -39,7 +39,7 @@ internal class YandexMusicSession {
             val previous = snapshot
             val sameCredentials = previous.user?.id == value?.id &&
                 previous.token == value?.extras?.get(TOKEN)?.takeIf { it.isNotBlank() }
-            if (!sameCredentials) waveHistory.clear()
+            if (!sameCredentials) radioHistory.clear()
             snapshot = AccountSnapshot(value, if (sameCredentials) previous.epoch else UUID.randomUUID().toString())
         }
     val token: String? get() = snapshot.token

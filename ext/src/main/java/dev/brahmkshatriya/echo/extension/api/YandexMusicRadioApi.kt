@@ -37,16 +37,17 @@ internal class YandexMusicRadioApi(private val transport: YandexMusicTransport) 
         token, "wave settings", "wave", "settings", waveSeed = "user:onyourwave",
     )
 
-    suspend fun start(token: String, seeds: List<String>) =
+    suspend fun start(token: String, seeds: List<String>, played: List<String> = emptyList()) =
         call(token, "start radio", "session", "new", body = buildJsonObject {
             putJsonArray("seeds") { seeds.forEach { add(it) } }
+            if (played.isNotEmpty()) putJsonArray("queue") { played.forEach { add(it) } }
             put("includeTracksInResponse", true)
             put("interactive", true)
         })
 
-    suspend fun next(token: String, id: String, queue: List<String>) =
+    suspend fun next(token: String, id: String, played: List<String>) =
         call(token, "next radio tracks", "session", id, "tracks", body = buildJsonObject {
-            putJsonArray("queue") { queue.forEach { add(it) } }
+            putJsonArray("queue") { played.forEach { add(it) } }
         })
 
     suspend fun feedback(
@@ -60,7 +61,7 @@ internal class YandexMusicRadioApi(private val transport: YandexMusicTransport) 
             if (trackId != null) put("trackId", trackId)
             if (playedSeconds != null) put("totalPlayedSeconds", playedSeconds)
         })
-    }) == JsonPrimitive(true)
+    }).let { it == JsonPrimitive(true) || it is JsonObject }
 
     private suspend fun call(
         token: String, operation: String, vararg path: String, waveSeed: String? = null,
@@ -78,7 +79,12 @@ internal class YandexMusicRadioApi(private val transport: YandexMusicTransport) 
         val request = YandexMusicRequests.request(token, url)
             .apply { if (body != null) post(body.toString().toRequestBody("application/json".toMediaType())) }
             .build()
-        return transport.result(request, operation)
+        val logPath = when {
+            path.contentEquals(arrayOf("session", "new")) -> "/rotor/session/new"
+            path.size == 3 && path[0] == "session" -> "/rotor/session/{sessionId}/${path[2]}"
+            else -> "/rotor/{endpoint}"
+        }
+        return transport.result(request, operation, logPath, "YandexRotor")
             ?: error("Missing Yandex Music $operation result")
     }
 }

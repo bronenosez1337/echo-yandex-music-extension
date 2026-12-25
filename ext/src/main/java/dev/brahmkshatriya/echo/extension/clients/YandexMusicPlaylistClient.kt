@@ -1,5 +1,6 @@
 package dev.brahmkshatriya.echo.extension.clients
 
+import dev.brahmkshatriya.echo.extension.api.EXTENSION_DIAGNOSTICS_ENABLED
 import dev.brahmkshatriya.echo.common.clients.PlaylistClient
 import dev.brahmkshatriya.echo.common.helpers.PagedData
 import dev.brahmkshatriya.echo.common.models.Feed
@@ -82,6 +83,7 @@ internal class YandexMusicPlaylistClient(
     }
 
     private suspend fun logPlaylistShape(source: String, data: JsonObject) {
+        if (!EXTENSION_DIAGNOSTICS_ENABLED) return
         val rows = data["tracks"] as? JsonArray
         java.util.logging.Logger.getLogger("YandexMusicPlaylist").info(
             "Playlist API ($source): trackCount=${data.text("trackCount")?.toLongOrNull()}, " +

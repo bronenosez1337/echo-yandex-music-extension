@@ -1,5 +1,6 @@
 package dev.brahmkshatriya.echo.extension.clients
 
+import dev.brahmkshatriya.echo.extension.api.EXTENSION_DIAGNOSTICS_ENABLED
 import dev.brahmkshatriya.echo.extension.i18n.TextKey
 import dev.brahmkshatriya.echo.extension.i18n.MenuLocalization.text
 import dev.brahmkshatriya.echo.common.clients.ArtistClient
@@ -41,7 +42,7 @@ internal class YandexMusicArtistClient(
             bio = data.obj("description")?.text("text") ?: artist.bio,
             extras = artist.extras,
         ).also {
-            println("YandexArtistFollow: loadArtist isFollowable=${it.isFollowable} hasBio=${!it.bio.isNullOrBlank()}")
+            if (EXTENSION_DIAGNOSTICS_ENABLED) println("YandexArtistFollow: loadArtist isFollowable=${it.isFollowable} hasBio=${!it.bio.isNullOrBlank()}")
         }
     }
 

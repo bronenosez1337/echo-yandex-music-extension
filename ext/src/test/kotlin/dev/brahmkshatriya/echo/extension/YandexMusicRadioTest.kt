@@ -9,6 +9,8 @@ import dev.brahmkshatriya.echo.common.models.User
 import dev.brahmkshatriya.echo.extension.api.YandexMusicRadioApi
 import dev.brahmkshatriya.echo.extension.clients.YandexMusicRadioClient
 import dev.brahmkshatriya.echo.extension.session.YandexMusicSession
+import dev.brahmkshatriya.echo.extension.radio.ROTOR_PLAYBACK_REF
+import dev.brahmkshatriya.echo.extension.radio.RotorPlaybackRef
 import dev.brahmkshatriya.echo.extension.radio.YandexMusicWaveScreen
 import dev.brahmkshatriya.echo.extension.radio.radioSeeds
 import dev.brahmkshatriya.echo.extension.ui.ShelfLayout
@@ -16,6 +18,9 @@ import dev.brahmkshatriya.echo.extension.i18n.MenuLocalization.text
 import dev.brahmkshatriya.echo.extension.i18n.TextKey
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import okhttp3.OkHttpClient
 import okhttp3.Protocol
 import okhttp3.Request
@@ -76,8 +81,26 @@ class YandexMusicRadioTest {
         checkNotNull(filterIsInstance<Shelf.Category>().single { it.title == title }.feed).pagedDataOfFirst().loadAll()
 
     @Test(timeout = 10000)
-    fun paginatesSameSessionAndSkipsSeedDuplicatesAndUnavailableTracks() = runBlocking {
+    fun autoRadioKeepsOriginalSeedWhenEchoDropsResumeExtras() = runBlocking {
+        var requestedSeeds: List<String>? = null
+        val api = radioApi { request ->
+            if (request.url.encodedPath == "/rotor/session/new") {
+                val body = Json.parseToJsonElement(Buffer().also { request.body!!.writeTo(it) }.readUtf8()).jsonObject
+                requestedSeeds = body.getValue("seeds").jsonArray.map { it.jsonPrimitive.content }
+                """{"radioSessionId":"new-session","sequence":[{"track":{"id":"8","title":"Other track"}}]}"""
+            } else error("Unexpected request")
+        }
+        val original = Radio("artist:900", "Artist radio")
+        val resumed = YandexMusicRadioClient(api, session).radio(Track("7", "Last radio track"), original)
+        assertEquals("artist:900", resumed.id)
+        YandexMusicRadioClient(api, session).loadTracks(resumed).pagedDataOfFirst().loadPage(null)
+        assertEquals(listOf("artist:900"), requestedSeeds)
+    }
+
+    @Test(timeout = 10000)
+    fun paginatesSameSessionAndKeepsRepeatsButSkipsSeedAndUnavailableTracks() = runBlocking {
         val requests = mutableListOf<String>()
+        var nextTrackId = 4
         val api = radioApi { request ->
             assertEquals("POST", request.method)
             val body = Buffer().also { request.body!!.writeTo(it) }.readUtf8()
@@ -89,8 +112,9 @@ class YandexMusicRadioTest {
                     {"track":{"id":"2","title":"First"}},{"track":{"id":"3","title":"Unavailable","available":false}}]}"""
             } else {
                 assertEquals("/rotor/session/session-test/tracks", path)
-                assertEquals(Json.parseToJsonElement("""{"queue":["1","2"]}"""), Json.parseToJsonElement(body))
-                """{"sequence":[{"track":{"id":"2","title":"Duplicate"}},{"track":{"id":"4","title":"Next"}}]}"""
+                assertEquals(Json.parseToJsonElement("""{"queue":[]}"""), Json.parseToJsonElement(body))
+                val id = (nextTrackId++).let { if (it < 6) 2 else it }
+                """{"sequence":[{"track":{"id":"$id","title":"Next"}}]}"""
             }
         }
         val client = YandexMusicRadioClient(api, session)
@@ -98,9 +122,11 @@ class YandexMusicRadioTest {
         val first = page.loadPage(null)
         assertEquals(listOf("2"), first.data.map { it.id })
         val next = page.loadPage(checkNotNull(first.continuation))
-        assertEquals(listOf("4"), next.data.map { it.id })
+        assertEquals(listOf("2", "2", "6", "7", "8"), next.data.map { it.id })
         assertNotNull(next.continuation)
-        assertEquals(listOf("/rotor/session/new", "/rotor/session/session-test/tracks"), requests)
+        assertEquals(listOf("/rotor/session/new", "/rotor/session/session-test/tracks",
+            "/rotor/session/session-test/tracks", "/rotor/session/session-test/tracks",
+            "/rotor/session/session-test/tracks", "/rotor/session/session-test/tracks"), requests)
     }
 
     @Test(timeout = 10000)
@@ -114,11 +140,11 @@ class YandexMusicRadioTest {
         suspend fun order(radio: Radio = wave) = client.loadTracks(radio).pagedDataOfFirst().loadAll().map { it.id }
         assertEquals(listOf("1", "2", "3"), order())
         val seeds = radioSeeds(wave)
-        session.rememberWaveTrack(session.accountEpoch, seeds, "1")
+        session.rememberRadioTrack(session.accountEpoch, seeds, "1")
         assertEquals(listOf("2", "1", "3"), order())
         assertEquals(listOf("1", "2", "3"), order(wave.copy(extras = mapOf("wave.language" to "settingLanguage:russian"))))
-        session.rememberWaveTrack(session.accountEpoch, seeds, "2")
-        session.rememberWaveTrack(session.accountEpoch, seeds, "3")
+        session.rememberRadioTrack(session.accountEpoch, seeds, "2")
+        session.rememberRadioTrack(session.accountEpoch, seeds, "3")
         assertEquals(listOf("1", "2", "3"), order())
     }
 
@@ -143,10 +169,78 @@ class YandexMusicRadioTest {
         assertEquals(listOf("1"), firstTracks.map { it.id })
         val resumed = client.radio(firstTracks.last(), wave)
         assertEquals(radioSeeds(wave), radioSeeds(resumed))
-        assertEquals(listOf("2"), client.loadTracks(resumed).pagedDataOfFirst().loadPage(null).data.map { it.id })
+        assertEquals(listOf("2", "3", "4", "5", "6"), client.loadTracks(resumed).pagedDataOfFirst().loadPage(null).data.map { it.id })
         assertEquals(1, starts)
         session.user = null
         assertNull(client.radio(firstTracks.last(), wave).extras["yandex.radio.resume"])
+    }
+
+    @Test(timeout = 10000)
+    fun restoresExpiredWaveWithPlayedHistoryAndUsesNewSessionForPlaybackAndResume() = runBlocking {
+        var starts = 0
+        val wave = Radio("user:onyourwave", "My Wave", extras = mapOf("wave.language" to "settingLanguage:russian"))
+        val seeds = radioSeeds(wave)
+        var nextTrackId = 4
+        val api = radioApi { request ->
+            val body = Json.parseToJsonElement(Buffer().also { request.body!!.writeTo(it) }.readUtf8()).jsonObject
+            when (request.url.encodedPath) {
+                "/rotor/session/new" -> if (++starts == 1) {
+                    assertNull(body["queue"])
+                    """{"radioSessionId":"old","sequence":[{"track":{"id":"1","title":"Played"}},{"track":{"id":"2","title":"Only loaded"}}]}"""
+                } else {
+                    assertEquals(seeds, body.getValue("seeds").jsonArray.map { it.jsonPrimitive.content })
+                    assertEquals(Json.parseToJsonElement("""["1"]"""), body["queue"])
+                    """{"radioSessionId":"new","batchId":"new-batch","sequence":[{"track":{"id":"2","title":"Already loaded"}},{"track":{"id":"3","title":"New track"}}]}"""
+                }
+                "/rotor/session/old/tracks" -> {
+                    assertEquals(Json.parseToJsonElement("""["1"]"""), body["queue"])
+                    """{"unknownSession":true,"sequence":[{"track":{"id":"99","title":"Stale"}}]}"""
+                }
+                "/rotor/session/new/tracks" -> {
+                    val id = nextTrackId++
+                    """{"sequence":[{"track":{"id":"$id","title":"Next track"}}]}"""
+                }
+                else -> error("Unexpected request")
+            }
+        }
+        val client = YandexMusicRadioClient(api, session)
+        suspend fun page(radio: Radio) = client.loadTracks(radio).pagedDataOfFirst().loadPage(null)
+        val first = page(wave)
+        assertNull(first.continuation)
+        assertEquals(listOf("1", "2"), first.data.map { it.id })
+        session.rememberRadioTrack(session.accountEpoch, seeds, "1")
+        val restored = page(client.radio(first.data.last(), wave))
+        assertNull(restored.continuation)
+        assertEquals(listOf("2", "3", "4", "5", "6", "7"), restored.data.map { it.id })
+        val track = restored.data[1]
+        val ref = Json.decodeFromString<RotorPlaybackRef>(track.extras.getValue(ROTOR_PLAYBACK_REF))
+        assertEquals("new", ref.sessionId)
+        assertEquals("new-batch", ref.batchId)
+        assertEquals(listOf("8", "9", "10", "11", "12"), page(client.radio(track, wave)).data.map { it.id })
+        assertEquals(2, starts)
+    }
+
+    @Test(timeout = 10000)
+    fun stopsIfReplacementAlsoExpiresDuringStationPagination() = runBlocking {
+        var starts = 0
+        val api = radioApi { request ->
+            when (request.url.encodedPath) {
+                "/rotor/session/new" -> if (++starts == 1) {
+                    """{"radioSessionId":"old","sequence":[{"track":{"id":"1","title":"First"}}]}"""
+                } else {
+                    """{"radioSessionId":"new","sequence":[{"track":{"id":"1","title":"Unavailable","available":false}}]}"""
+                }
+                "/rotor/session/old/tracks", "/rotor/session/new/tracks" -> """{"unknownSession":true}"""
+                else -> error("Unexpected request")
+            }
+        }
+        val client = YandexMusicRadioClient(api, session)
+        val pages = client.loadTracks(Radio("genre:rock", "Rock")).pagedDataOfFirst()
+        val first = pages.loadPage(null)
+        val next = pages.loadPage(checkNotNull(first.continuation))
+        assertTrue(next.data.isEmpty())
+        assertNull(next.continuation)
+        assertEquals(2, starts)
     }
 
     private fun radioApi(result: (Request) -> String) = YandexMusicRadioApi(OkHttpClient.Builder()

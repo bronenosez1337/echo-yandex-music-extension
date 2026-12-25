@@ -1,5 +1,6 @@
 package dev.brahmkshatriya.echo.extension.clients
 
+import dev.brahmkshatriya.echo.extension.api.EXTENSION_DIAGNOSTICS_ENABLED
 import dev.brahmkshatriya.echo.common.clients.SaveClient
 import dev.brahmkshatriya.echo.common.clients.FollowClient
 import dev.brahmkshatriya.echo.common.models.Artist
@@ -20,7 +21,7 @@ internal class YandexMusicSaveClient(
 ) : SaveClient, FollowClient {
     override suspend fun isFollowing(item: EchoMediaItem): Boolean {
         if (item !is Artist) return false
-        println("YandexArtistFollow: isFollowing started isFollowable=${item.isFollowable}")
+        if (EXTENSION_DIAGNOSTICS_ENABLED) println("YandexArtistFollow: isFollowing started isFollowable=${item.isFollowable}")
         var outcome = "failed"
         try {
             val (uid, token) = session.requireAccount("Sign in to Yandex Music to check followed artists")
@@ -29,7 +30,7 @@ internal class YandexMusicSaveClient(
             outcome = "cancelled"
             throw e
         } finally {
-            println("YandexArtistFollow: isFollowing result=$outcome")
+            if (EXTENSION_DIAGNOSTICS_ENABLED) println("YandexArtistFollow: isFollowing result=$outcome")
         }
     }
 

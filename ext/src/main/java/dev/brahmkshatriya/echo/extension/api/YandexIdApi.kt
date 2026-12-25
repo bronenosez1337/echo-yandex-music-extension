@@ -12,7 +12,7 @@ import java.io.IOException
 internal class YandexIdApi(private val transport: YandexMusicTransport) {
     suspend fun avatarUrl(token: String): String? {
         val lookup = withTimeoutOrNull(2_000) { lookupAvatar(token) } ?: Lookup("timeout")
-        println("YandexIdAvatar: GET /info ${lookup.status}")
+        if (EXTENSION_DIAGNOSTICS_ENABLED) println("YandexIdAvatar: GET /info ${lookup.status}")
         return lookup.url
     }
 
